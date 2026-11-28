@@ -36,9 +36,7 @@ pub enum NumberExpr {
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum StringExpr {
-    Reg,
-    Recv,
-    Number(NumberChunk),
+    Number(NumberExpr),
     String(StringChunk),
     Concat(Box<StringExpr>, Box<StringExpr>),
 }
