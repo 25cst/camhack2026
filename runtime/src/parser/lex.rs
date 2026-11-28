@@ -2,12 +2,13 @@ use crate::parser::common::Region;
 
 pub type Error = lex_impl::Error;
 
+#[derive(Debug, Clone, PartialEq)]
 pub struct Token {
     pub region: Region,
     pub lineno: usize,
     pub data: TokenData,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TokenData {
     Number(u64),
     Str(String),
@@ -20,6 +21,7 @@ pub enum TokenData {
     Minus,
     Times,
     Divide,
+    Equals,
 }
 impl TokenData {
     fn from_impl(d: lex_impl::TokenData) -> Option<Self> {
@@ -42,6 +44,7 @@ impl From<lex_impl::TokenData> for Option<TokenData> {
             ITokenData::Minus => Some(TokenData::Minus),
             ITokenData::Times => Some(TokenData::Times),
             ITokenData::Divide => Some(TokenData::Divide),
+            ITokenData::Equals => Some(TokenData::Equals),
         }
     }
 }
@@ -70,7 +73,7 @@ pub fn lex(s: &String) -> Result<Vec<Token>, Error> {
 }
 
 mod lex_impl {
-    use crate::parser::common::Region;
+    use crate::parser::common::{ErrorData, ErrorWithRegion, Region};
     use std::{collections::HashMap, ops::Index};
 
     pub struct Token {
@@ -92,6 +95,7 @@ mod lex_impl {
         Minus,
         Times,
         Divide,
+        Equals
     }
     impl TokenData {
         pub fn with(self, region: Region) -> Token {
@@ -99,31 +103,14 @@ mod lex_impl {
         }
     }
 
-    pub struct Error {
-        region: Region,
-        cat: ErrorCat,
-    }
-    impl Error {
-        pub fn new(region: Region, cat: ErrorCat) -> Self {
-            Self { region, cat }
-        }
-    }
-    impl<T> Into<Result<T, Error>> for Error {
-        fn into(self) -> Result<T, Error> {
-            Result::Err(self)
-        }
-    }
+    pub type Error = ErrorWithRegion<ErrorCat>;
 
     pub enum ErrorCat {
         IAmError,
         NonTermString,
         InvalidInt,
     }
-    impl ErrorCat {
-        pub fn with(self, region: Region) -> Error {
-            Error::new(region, self)
-        }
-    }
+    impl ErrorData for ErrorCat {}
 
     fn is_xid_start(c: char) -> bool {
         c.is_alphabetic() || c == '_'
@@ -168,7 +155,7 @@ mod lex_impl {
             return Result::Ok(self.tokens);
         }
 
-        pub fn t_single_char_token(&mut self, mut i: usize) -> Option<usize> {
+        pub fn t_single_char_token(&mut self, i: usize) -> Option<usize> {
             let tc_map = HashMap::from([
                 ('(', TokenData::LPar),
                 (')', TokenData::RPar),
@@ -179,6 +166,7 @@ mod lex_impl {
                 ('-', TokenData::Minus),
                 ('*', TokenData::Times),
                 ('/', TokenData::Divide),
+                ('=', TokenData::Equals),
             ]);
             tc_map
                 .get(&self[i])

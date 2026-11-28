@@ -13,3 +13,26 @@ impl Region {
         s[self.start..self.end].iter().collect()
     }
 }
+
+#[derive(Debug)]
+pub struct ErrorWithRegion<D: ErrorData> {
+    region: Region,
+    data: D
+}
+
+impl<D: ErrorData> ErrorWithRegion<D> {
+    pub fn new(region: Region, data: D) -> Self {
+        Self { region, data }
+    }
+}
+impl<T, D: ErrorData> Into<Result<T, ErrorWithRegion<D>>> for ErrorWithRegion<D> {
+    fn into(self) -> Result<T, ErrorWithRegion<D>> {
+        Result::Err(self)
+    }
+}
+
+pub trait ErrorData {
+    fn with(self, region: Region) -> ErrorWithRegion<Self> where Self: Sized {
+        ErrorWithRegion::new(region, self)
+    }
+}
