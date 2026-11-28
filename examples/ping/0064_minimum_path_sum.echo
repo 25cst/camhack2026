@@ -1,0 +1,71 @@
+// LeetCode 64: Minimum Path Sum, as race logic
+//
+//   1 3 1
+//   1 5 1      -> 7   (1 -> 3 -> 1 -> 1 -> 1)
+//   4 2 1
+//
+// Every grid cell is a node. Entering a cell costs its value, so the
+// edge into it is a ping of value * UNIT. A signal starts at the top-left
+// and floods right and down. The first arrival at a cell took the
+// cheapest path (race logic's FirstArrival = min). Later arrivals are
+// dropped, so each cell fires once and the flood stays linear. The
+// first arrival at the bottom-right is the answer.
+//
+// cells are numbered 0..8 row by row; cell c is bit 2^c
+// message:  bits 0..8 BIT, 9.. DIST
+// state:    bits 0..8 VISITED, bit 9 DONE; message merged in at 2^10
+
+const PING  = "http://localhost:"
+const ECHO  = "/echo?n="
+const PRINT = "http://localhost:8080/print?s="
+const UNIT  = 10
+
+const DISTPOS = 512
+const DONEBIT = 512
+const MSG     = 1024
+const STATE   = 1023
+const VISITED = reg & 511
+const DONE    = reg / DONEBIT & 1
+const BIT     = reg / MSG & 511
+const DIST    = reg / 524288             // 2^19
+
+on_start:
+    send(PING .. 9000 .. ECHO .. 1 * DISTPOS + 1)      // cell 0 costs 1
+
+on_message:
+    reg = recv() * MSG + reg
+    if DONE {
+        reg = reg & STATE
+    } else if VISITED & BIT {
+        reg = reg & STATE
+    } else if BIT == 256 {
+        send(PRINT .. DIST)
+        reg = DONEBIT
+    } else {
+        flood()
+        reg = (reg & STATE) | BIT
+    }
+
+flood:
+    // edge into a cell = that cell's value
+    if BIT == 1 {
+        send(PING .. 9000 + 3 * UNIT .. ECHO .. (DIST + 3) * DISTPOS + 2)
+        send(PING .. 9000 + 1 * UNIT .. ECHO .. (DIST + 1) * DISTPOS + 8)
+    } else if BIT == 2 {
+        send(PING .. 9000 + 1 * UNIT .. ECHO .. (DIST + 1) * DISTPOS + 4)
+        send(PING .. 9000 + 5 * UNIT .. ECHO .. (DIST + 5) * DISTPOS + 16)
+    } else if BIT == 4 {
+        send(PING .. 9000 + 1 * UNIT .. ECHO .. (DIST + 1) * DISTPOS + 32)
+    } else if BIT == 8 {
+        send(PING .. 9000 + 5 * UNIT .. ECHO .. (DIST + 5) * DISTPOS + 16)
+        send(PING .. 9000 + 4 * UNIT .. ECHO .. (DIST + 4) * DISTPOS + 64)
+    } else if BIT == 16 {
+        send(PING .. 9000 + 1 * UNIT .. ECHO .. (DIST + 1) * DISTPOS + 32)
+        send(PING .. 9000 + 2 * UNIT .. ECHO .. (DIST + 2) * DISTPOS + 128)
+    } else if BIT == 32 {
+        send(PING .. 9000 + 1 * UNIT .. ECHO .. (DIST + 1) * DISTPOS + 256)
+    } else if BIT == 64 {
+        send(PING .. 9000 + 2 * UNIT .. ECHO .. (DIST + 2) * DISTPOS + 128)
+    } else if BIT == 128 {
+        send(PING .. 9000 + 1 * UNIT .. ECHO .. (DIST + 1) * DISTPOS + 256)
+    }

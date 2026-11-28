@@ -1,0 +1,38 @@
+// LeetCode 933: Number of Recent Calls
+//
+// ping(t) returns how many calls happened in [t - 3000, t]. Each call
+// schedules its own expiry: a message that decrements the counter when
+// it falls out of the window. The network holds the sliding window, and
+// the register is a single counter. No queue of timestamps is needed.
+//
+// Scaled to fit the farm: window 300 instead of 3000, calls at
+// t = 1, 100, 301, 302 -> 1 2 3 3. Times are doubled so an expiry
+// landing on the same instant as a call (call at 1, window edge at 301)
+// arrives just after it, because the window is inclusive.
+//
+// message (above 2^16): 1 = call, 2 = expiry, 0 = print reply
+// state:   counter in the low 16 bits
+
+const PING  = "http://localhost:"
+const ECHO  = "/echo?n="
+const PRINT = "http://localhost:8080/print?s="
+const W     = 300
+
+on_start:
+    // calls arriving from "outside" at t = 1, 100, 301, 302 (x2 ms)
+    send(PING .. 9000 + 2 * 1 .. ECHO .. 1)
+    send(PING .. 9000 + 2 * 100 .. ECHO .. 1)
+    send(PING .. 9000 + 2 * 301 .. ECHO .. 1)
+    send(PING .. 9000 + 2 * 302 .. ECHO .. 1)
+
+on_message:
+    reg = recv() * 65536 + reg
+    if reg / 65536 == 1 {
+        send(PRINT .. (reg & 65535) + 1)
+        send(PING .. 9000 + 2 * W + 1 .. ECHO .. 2)
+        reg = (reg & 65535) + 1
+    } else if reg / 65536 == 2 {
+        reg = (reg & 65535) - 1
+    } else {
+        reg = reg & 65535
+    }

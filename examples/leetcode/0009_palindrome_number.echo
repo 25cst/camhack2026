@@ -1,0 +1,35 @@
+// LeetCode 9: Palindrome Number. 1221 -> true
+//
+// Reverse half the digits in a register loop: X shrinks, REV grows, both
+// packed into one word. There is no %, so x mod 10 is x - x / 10 * 10.
+//
+//   bits  0..30  X    remaining digits
+//   bits 31..    REV  reversed low half
+
+const PRINT = "http://localhost:8080/print?s="
+
+const REVPOS = 2147483648         // 2^31
+const X      = reg & 2147483647
+const REV    = reg / REVPOS
+const LAST   = X - X / 10 * 10
+
+on_start:
+    reg = 1221
+    if reg < 0 {
+        send(PRINT .. "false")
+    } else if (LAST == 0) & (X > 0) {
+        // 10, 120, ... can't be palindromes, and break the half trick
+        send(PRINT .. "false")
+    } else {
+        half()
+    }
+
+half:
+    if X > REV {
+        reg = (REV * 10 + LAST) * REVPOS + X / 10
+        half()
+    } else if (X == REV) | (X == REV / 10) {
+        send(PRINT .. "true")
+    } else {
+        send(PRINT .. "false")
+    }

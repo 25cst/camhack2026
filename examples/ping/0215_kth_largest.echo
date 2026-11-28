@@ -1,0 +1,29 @@
+// LeetCode 215: Kth Largest Element. [3, 2, 1, 5, 6, 4], k = 2 -> 5
+//
+// Sleep sort, reversed: value v sleeps (MAX - v) * UNIT ms, so the largest
+// arrives first. The k-th arrival is the answer. The register only counts.
+// Values must be in 0..MAX.
+
+const ECHO  = "/echo?n="
+const PING  = "http://localhost:"
+const PRINT = "http://localhost:8080/print?s="
+const UNIT  = 10
+const MAX   = 99
+const K     = 2
+
+on_start:
+    send(PING .. 9000 + (MAX - 3) * UNIT .. ECHO .. 3)
+    send(PING .. 9000 + (MAX - 2) * UNIT .. ECHO .. 2)
+    send(PING .. 9000 + (MAX - 1) * UNIT .. ECHO .. 1)
+    send(PING .. 9000 + (MAX - 5) * UNIT .. ECHO .. 5)
+    send(PING .. 9000 + (MAX - 6) * UNIT .. ECHO .. 6)
+    send(PING .. 9000 + (MAX - 4) * UNIT .. ECHO .. 4)
+
+on_message:
+    // low byte counts arrivals, the value sits above it
+    reg = recv() * 256 + reg
+    if (reg & 255) + 1 == K {
+        send(PRINT .. reg / 256)
+    }
+    // the print reply is a 0 and counts as arrival K + 1: harmless
+    reg = (reg & 255) + 1

@@ -1,0 +1,78 @@
+// LeetCode 743: Network Delay Time, solved by actually delaying
+//
+// Dijkstra where the network is the priority queue. Traversing an edge of
+// weight w means sending through a ping of w * UNIT ms, so the first
+// message to reach a node took a shortest path. Later ones are dropped.
+// The graph lives in the code: one branch per node in relax().
+//
+// Messages carry their distance, so the answer doesn't depend on
+// measuring time. Ping only decides who arrives first, and that's robust
+// as long as jitter < UNIT. Nodes reach "visited" in order of increasing
+// distance, so the answer is the distance of whichever node completes
+// the set.
+//
+// Unreachable nodes: a watchdog message sleeps on the slowest server.
+// If it wakes up before every node is visited, the answer is -1. A
+// timeout is the only way to detect that something never happens.
+//
+// graph (k = 1):  1->2 (4)  1->3 (1)  3->2 (2)  2->4 (1)  3->4 (5)  4->5 (3)
+// answer: 7       (1 -> 3 -> 2 -> 4 -> 5)
+//
+// message:  bits 0..15 BIT (node i is 2^i; 1 = watchdog), 16.. DIST
+// state:    bits 0..15 VISITED, bit 16 DONE; message merged in at 2^17
+
+const PING  = "http://localhost:"
+const PRINT = "http://localhost:8080/print?s="
+const UNIT  = 10                  // ms per unit of edge weight
+const ALL   = 62                  // nodes 1..5 -> bits 2 + 4 + 8 + 16 + 32
+
+const DISTPOS = 65536
+const DONEBIT = 65536
+const MSG     = 131072            // 2^17
+const STATE   = 131071
+const VISITED = reg & 65535
+const DONE    = reg / DONEBIT & 1
+const BIT     = reg / MSG & 65535
+const DIST    = reg / 8589934592  // 2^33
+
+on_start:
+    send(PING .. 9000 .. "/echo?n=" .. 0 * DISTPOS + 2)    // source: node 1, distance 0
+    send(PING .. 9999 .. "/echo?n=" .. 1)                  // watchdog
+    reg = 0
+
+on_message:
+    reg = recv() * MSG + reg
+    if DONE {
+        reg = reg & STATE
+    } else if BIT == 1 {
+        send(PRINT .. "-1")
+        reg = DONEBIT
+    } else if VISITED & BIT {
+        // someone already got here by a shorter path
+        reg = reg & STATE
+    } else {
+        relax()
+        if (VISITED | BIT) == ALL {
+            send(PRINT .. DIST)
+            reg = DONEBIT
+        } else {
+            reg = (reg & STATE) | BIT
+        }
+    }
+
+relax:
+    if BIT == 2 {
+        // node 1
+        send(PING .. 9000 + 4 * UNIT .. "/echo?n=" .. (DIST + 4) * DISTPOS + 4)
+        send(PING .. 9000 + 1 * UNIT .. "/echo?n=" .. (DIST + 1) * DISTPOS + 8)
+    } else if BIT == 4 {
+        // node 2
+        send(PING .. 9000 + 1 * UNIT .. "/echo?n=" .. (DIST + 1) * DISTPOS + 16)
+    } else if BIT == 8 {
+        // node 3
+        send(PING .. 9000 + 2 * UNIT .. "/echo?n=" .. (DIST + 2) * DISTPOS + 4)
+        send(PING .. 9000 + 5 * UNIT .. "/echo?n=" .. (DIST + 5) * DISTPOS + 16)
+    } else if BIT == 16 {
+        // node 4
+        send(PING .. 9000 + 3 * UNIT .. "/echo?n=" .. (DIST + 3) * DISTPOS + 32)
+    }

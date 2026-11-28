@@ -1,0 +1,98 @@
+// LSD radix sort, one sleep sort per digit
+//
+// Ping farm: localhost:9000 + t replies after t ms.
+//
+// Each pass sends every element to the server for its current digit,
+// 9000 + (digit + 1) * L, so replies arrive grouped by digit. LSD radix
+// sort also needs each pass to be stable: elements with the same digit
+// must stay in the previous pass's order. They do if every element of a
+// pass is released within a window shorter than L, SPACE ms apart, in
+// the previous pass's order.
+//
+// Forwarding each reply straight into the next pass doesn't work. The
+// replies are spread over the whole pass (~10 L), so the next pass would
+// need L' > 10 L, the one after 100 L, and so on. That's just a sleep
+// sort on the full value.
+//
+// Time compaction. Every message carries its release rank R. When an
+// element comes back from its digit server, we know exactly when it was
+// sent (s0 + R * SPACE) and how long it slept ((DIGIT + 1) * L). The
+// arrival counter gives its new rank. One more hop with a computed ping
+//     C - R * SPACE - (DIGIT + 1) * L + new_rank * SPACE
+// lands it at s0 + C + new_rank * SPACE. The next pass is released in
+// sorted order, SPACE ms apart, inside an N * SPACE window again. Each
+// pass costs two requests per element, with no memory lookups and no
+// busy loops.
+//
+// There's no clock, so delays are computed from ideal times and jitter
+// adds up over every hop. SPACE is the timing slack. The farm tops out at
+// 999 ms, which forces the trade-off
+//     N * SPACE < L   and   10 * L + N * SPACE < C < 1000
+//
+// message:  bits 0..15 VAL, 16..23 R (rank), 24..25 T (type)
+// state:    bits 0..7 COUNT (next rank), 8..11 PASS, 12..31 DIV (10^PASS)
+//           message merged in at 2^32
+
+const PING  = "http://localhost:"
+const PRINT = "http://localhost:8080/print?s="
+const N      = 8
+const PASSES = 3                  // values < 10^PASSES
+const SPACE  = 10                 // ms between consecutive ranks
+const L      = 90                 // ms between digit buckets, > N * SPACE
+const C      = 990                // > 10 * L + N * SPACE, so passes never overlap
+
+const SLEPT   = 16777216          // type 1: element back from its digit server
+const RELEASE = 33554432          // type 2: element arriving for its release
+const ACK     = 50331648          // type 3: print reply, ignored
+const RANKPOS = 65536
+
+const PASSPOS = 256
+const DIVPOS  = 4096
+const MSG     = 4294967296        // 2^32
+const STATE   = 4294967295
+const COUNT   = reg & 255
+const PASS    = reg / PASSPOS & 15
+const DIV     = reg / DIVPOS & 1048575
+const VAL     = reg / MSG & 65535
+const R       = reg / 281474976710656 & 255       // 2^48
+const T       = reg / 72057594037927936           // 2^56
+const DIGIT   = VAL / DIV - VAL / DIV / 10 * 10
+
+on_start:
+    // pass 0 release: element i arrives at t = i * SPACE
+    send(PING .. 9000 + 0 * SPACE .. "/echo?n=" .. RELEASE + 0 * RANKPOS + 170)
+    send(PING .. 9000 + 1 * SPACE .. "/echo?n=" .. RELEASE + 1 * RANKPOS + 45)
+    send(PING .. 9000 + 2 * SPACE .. "/echo?n=" .. RELEASE + 2 * RANKPOS + 75)
+    send(PING .. 9000 + 3 * SPACE .. "/echo?n=" .. RELEASE + 3 * RANKPOS + 90)
+    send(PING .. 9000 + 4 * SPACE .. "/echo?n=" .. RELEASE + 4 * RANKPOS + 802)
+    send(PING .. 9000 + 5 * SPACE .. "/echo?n=" .. RELEASE + 5 * RANKPOS + 24)
+    send(PING .. 9000 + 6 * SPACE .. "/echo?n=" .. RELEASE + 6 * RANKPOS + 2)
+    send(PING .. 9000 + 7 * SPACE .. "/echo?n=" .. RELEASE + 7 * RANKPOS + 66)
+    reg = 1 * DIVPOS
+
+on_message:
+    reg = recv() * MSG + reg
+    if T == 2 {
+        // released: sleep on this pass's digit
+        send(PING .. 9000 + (DIGIT + 1) * L .. "/echo?n=" .. SLEPT + R * RANKPOS + VAL)
+        reg = reg & STATE
+    } else if T == 1 {
+        arrived()
+    } else {
+        reg = reg & STATE
+    }
+
+arrived:
+    if PASS == PASSES - 1 {
+        // last pass: arrivals are fully sorted
+        send(PRINT .. VAL .. "&n=" .. ACK)
+        reg = reg & STATE
+    } else {
+        // new rank = arrival order; compact into the next release window
+        send(PING .. 9000 + C - R * SPACE - (DIGIT + 1) * L + COUNT * SPACE .. "/echo?n=" .. RELEASE + COUNT * RANKPOS + VAL)
+        if COUNT == N - 1 {
+            reg = DIV * 10 * DIVPOS + (PASS + 1) * PASSPOS
+        } else {
+            reg = (reg & STATE) + 1
+        }
+    }

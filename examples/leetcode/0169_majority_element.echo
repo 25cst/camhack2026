@@ -1,0 +1,45 @@
+// LeetCode 169: Majority Element (Boyer-Moore). [2,2,1,1,1,2,2] -> 2
+//
+// Boyer-Moore voting gives the right answer in any order, so no tags
+// are needed. The message is merged above the state so the update can
+// read the candidate and the new value together.
+//
+//   bits  0..15  CAND
+//   bits 16..31  CNT
+//   bits 32..39  SEEN
+//   bits 40..    X   message just received
+
+const ECHO  = "http://localhost:8080/echo?n="
+const PRINT = "http://localhost:8080/print?s="
+const N     = 7
+
+const CNTPOS  = 65536             // 2^16
+const SEENPOS = 4294967296        // 2^32
+const MSG     = 1099511627776     // 2^40
+const STATE   = 1099511627775
+const CAND    = reg & 65535
+const CNT     = reg / CNTPOS & 65535
+const SEEN    = reg / SEENPOS & 255
+const X       = reg / MSG
+
+on_start:
+    send(ECHO .. 2)
+    send(ECHO .. 2)
+    send(ECHO .. 1)
+    send(ECHO .. 1)
+    send(ECHO .. 1)
+    send(ECHO .. 2)
+    send(ECHO .. 2)
+
+on_message:
+    reg = recv() * MSG + reg
+    if CNT == 0 {
+        reg = (SEEN + 1) * SEENPOS + 1 * CNTPOS + X
+    } else if CAND == X {
+        reg = (reg & STATE) + CNTPOS + SEENPOS
+    } else {
+        reg = (reg & STATE) - CNTPOS + SEENPOS
+    }
+    if SEEN == N {
+        send(PRINT .. CAND)
+    }

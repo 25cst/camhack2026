@@ -1,0 +1,57 @@
+// LeetCode 1094: Car Pooling, as a discrete-event simulation
+//
+// The network is the event queue. Each pickup and dropoff is sent through
+// a ping proportional to its location, so events arrive in the order the
+// car would meet them. The register is just the car: current load and
+// how many events it has seen.
+//
+// Ties: at the same location, passengers get off before others get on.
+// Dropoffs at x sleep 2x units and pickups 2x + 1, so a dropoff always
+// wins the race by one UNIT.
+//
+// trips = [[2, 1, 5], [3, 3, 7]]   capacity 4 -> false, capacity 5 -> true
+//
+// message:  bits 0..7 P (passengers), bit 8 PICKUP
+// state:    bits 0..15 LOAD, 16..23 SEEN, bit 24 DONE; message at 2^25
+
+const PING  = "http://localhost:"
+const PRINT = "http://localhost:8080/print?s="
+const UNIT  = 10                  // ms per half-location; locations < 50
+const CAP   = 4
+const T     = 2                   // number of trips
+
+const PICKUP  = 256
+const SEENPOS = 65536
+const DONEBIT = 16777216          // 2^24
+const MSG     = 33554432          // 2^25
+const STATE   = 33554431
+const LOAD    = reg & 65535
+const SEEN    = reg / SEENPOS & 255
+const DONE    = reg / DONEBIT & 1
+const P       = reg / MSG & 255
+const ISPICK  = reg / 8589934592 & 1          // 2^33
+
+on_start:
+    send(PING .. 9000 + (2 * 1 + 1) * UNIT .. "/echo?n=" .. PICKUP + 2)
+    send(PING .. 9000 + 2 * 5 * UNIT .. "/echo?n=" .. 2)
+    send(PING .. 9000 + (2 * 3 + 1) * UNIT .. "/echo?n=" .. PICKUP + 3)
+    send(PING .. 9000 + 2 * 7 * UNIT .. "/echo?n=" .. 3)
+
+on_message:
+    reg = recv() * MSG + reg
+    if DONE {
+        reg = reg & STATE
+    } else {
+        if ISPICK {
+            reg = (reg & STATE) + P + SEENPOS
+        } else {
+            reg = (reg & STATE) - P + SEENPOS
+        }
+        if LOAD > CAP {
+            send(PRINT .. "false")
+            reg = DONEBIT
+        } else if SEEN == 2 * T {
+            send(PRINT .. "true")
+            reg = DONEBIT
+        }
+    }

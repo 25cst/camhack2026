@@ -1,0 +1,97 @@
+// Bubble sort
+//
+// Memory is the wire: each array slot is a message `index * CELL + value`
+// bouncing off the echo server. Replies arrive in any order, so cells are
+// tagged and we look one up by receiving messages and re-sending every
+// one that isn't it (delay-line memory).
+//
+// The register is a packed struct. On every message we merge the message
+// into the high bits with  reg = recv() * MSG + reg  so one expression can
+// see both the state and the message:
+//
+//   bits  0..15  HELD     value in hand (the max being bubbled)
+//   bits 16..23  J        index of the cell we are waiting for
+//   bits 24..31  END      last unsorted index this pass
+//   bit  32      HOLDING  1 if HELD is valid
+//   bit  33      MODE     0 = sorting, 1 = printing
+//   bits 34..    the message just received (only during on_message)
+
+const ECHO  = "http://localhost:8080/echo?n="
+const PRINT = "http://localhost:8080/print?s="
+const N     = 8
+
+const CELL    = 65536            // 2^16, tag position inside a message
+const MSG     = 17179869184      // 2^34, message position inside reg
+const STATE   = 17179869183      // 2^34 - 1
+const JPOS    = 65536            // 2^16
+const ENDPOS  = 16777216         // 2^24
+const HOLDBIT = 4294967296       // 2^32
+const MODEBIT = 8589934592       // 2^33
+const ACK     = 255              // tag of print acknowledgements
+
+// field views of reg
+const HELD    = reg & 65535
+const J       = reg / JPOS & 255
+const END     = reg / ENDPOS & 255
+const HOLDING = reg / HOLDBIT & 1
+const MODE    = reg / MODEBIT & 1
+const MSGV    = reg / MSG
+const TAG     = reg / 1125899906842624   // 2^50
+const VAL     = reg / MSG & 65535
+
+const MIN = HELD + (VAL - HELD) * (VAL < HELD)
+const MAX = HELD + (VAL - HELD) * (VAL > HELD)
+
+on_start:
+    send(ECHO .. 0 * CELL + 5)
+    send(ECHO .. 1 * CELL + 2)
+    send(ECHO .. 2 * CELL + 9)
+    send(ECHO .. 3 * CELL + 1)
+    send(ECHO .. 4 * CELL + 5)
+    send(ECHO .. 5 * CELL + 6)
+    send(ECHO .. 6 * CELL + 3)
+    send(ECHO .. 7 * CELL + 8)
+    reg = (N - 1) * ENDPOS
+
+on_message:
+    reg = recv() * MSG + reg
+    // there is no !=, but `if a - b` is the same thing
+    if TAG - J {
+        // not the cell we're waiting for: put it back on the wire
+        send(ECHO .. MSGV)
+        reg = reg & STATE
+    } else if MODE {
+        print_step()
+    } else if HOLDING {
+        compare_step()
+    } else {
+        // first cell of a pass: pick it up, wait for the next one
+        reg = HOLDBIT + END * ENDPOS + (J + 1) * JPOS + VAL
+    }
+
+compare_step:
+    // keep the larger in hand, drop the smaller into slot J - 1
+    send(ECHO .. (J - 1) * CELL + MIN)
+    if J - END {
+        reg = HOLDBIT + END * ENDPOS + (J + 1) * JPOS + MAX
+    } else {
+        // end of pass: the max settles in slot J
+        send(ECHO .. J * CELL + MAX)
+        if END == 1 {
+            reg = MODEBIT
+        } else {
+            reg = (END - 1) * ENDPOS
+        }
+    }
+
+print_step:
+    if J == ACK {
+        // print finished; the ack's value is the next index to print.
+        // after the last one nothing is in flight, so the program halts
+        reg = MODEBIT + VAL * JPOS
+    } else {
+        // consume the cell. Wait for the ack before looking for the next
+        // one, otherwise two prints race and lines come out shuffled
+        send(PRINT .. VAL .. "&n=" .. ACK * CELL + J + 1)
+        reg = MODEBIT + ACK * JPOS
+    }

@@ -1,0 +1,53 @@
+// LeetCode 121: Best Time to Buy and Sell Stock. [7,1,5,3,6,4] -> 5
+//
+// Order matters here, so prices are tagged cells (day * CELL + price),
+// consumed strictly in day order by re-sending any cell that isn't due.
+//
+//   bits  0..15  MINP  cheapest price so far
+//   bits 16..31  BEST  best profit so far
+//   bits 32..39  I     next day to consume
+//   bits 40..    the message just received
+
+const ECHO  = "http://localhost:8080/echo?n="
+const PRINT = "http://localhost:8080/print?s="
+const N     = 6
+
+const CELL    = 65536
+const BESTPOS = 65536
+const IPOS    = 4294967296        // 2^32
+const MSG     = 1099511627776     // 2^40
+const STATE   = 1099511627775
+const MINP    = reg & 65535
+const BEST    = reg / BESTPOS & 65535
+const I       = reg / IPOS & 255
+const MSGV    = reg / MSG
+const TAG     = reg / 72057594037927936   // 2^56
+const P       = reg / MSG & 65535
+
+const PROFIT  = P - MINP
+
+on_start:
+    send(ECHO .. 0 * CELL + 7)
+    send(ECHO .. 1 * CELL + 1)
+    send(ECHO .. 2 * CELL + 5)
+    send(ECHO .. 3 * CELL + 3)
+    send(ECHO .. 4 * CELL + 6)
+    send(ECHO .. 5 * CELL + 4)
+    reg = 65535                   // MINP = "infinity"
+
+on_message:
+    reg = recv() * MSG + reg
+    if TAG - I {
+        send(ECHO .. MSGV)
+        reg = reg & STATE
+    } else {
+        reg = (I + 1) * IPOS
+            + (BEST + (PROFIT - BEST) * (PROFIT > BEST)) * BESTPOS
+            + MINP + (P - MINP) * (P < MINP)
+        if I == N {
+            // the reply is addressed to our future self: a fake cell for
+            // day N, which is exactly the day we wait for next, so it is
+            // consumed instead of circulating forever
+            send(PRINT .. BEST .. "&n=" .. N * CELL)
+        }
+    }

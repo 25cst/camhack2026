@@ -1,0 +1,28 @@
+// FizzBuzz 1..100
+//
+// Trick: the message IS the loop counter. The print server replies with
+// whatever n we give it, so one request both prints a line and schedules
+// the next iteration. Exactly one message is ever in flight, so output
+// order is deterministic even though the network may reorder replies.
+
+const PRINT = "http://localhost:8080/print?s="
+
+on_start:
+    send("http://localhost:8080/echo?n=1")
+
+on_message:
+    reg = recv()
+    // 0 means halt. There is no `return`, so the guard has to wrap
+    // everything (0 mod 15 == 0 would otherwise print FizzBuzz forever).
+    // Each reply carries reg + 1, or 0 once we've printed 100.
+    if reg > 0 {
+        if reg - reg / 15 * 15 == 0 {
+            send(PRINT .. "FizzBuzz" .. "&n=" .. (reg + 1) * (reg < 100))
+        } else if reg - reg / 3 * 3 == 0 {
+            send(PRINT .. "Fizz" .. "&n=" .. (reg + 1) * (reg < 100))
+        } else if reg - reg / 5 * 5 == 0 {
+            send(PRINT .. "Buzz" .. "&n=" .. (reg + 1) * (reg < 100))
+        } else {
+            send(PRINT .. reg .. "&n=" .. (reg + 1) * (reg < 100))
+        }
+    }

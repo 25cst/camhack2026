@@ -1,0 +1,66 @@
+// Longest Collatz chain below N, with every search running concurrently
+//
+// Each message in flight is a thread: (start, steps, current value)
+// packed into one number. on_message is the scheduler. It takes whichever
+// thread the network delivers, advances it one step, and sends it back
+// (a yield). The register is the only shared memory: the best result so
+// far, and how many threads are still alive.
+//
+// message:  bits 0..13 CUR, 14..21 STEPS, 22..30 START
+// state:    bits 0..7 BSTEPS, 8..16 BSTART, 17..25 LIVE, message at 2^26
+
+const ECHO  = "http://localhost:8080/echo?n="
+const PRINT = "http://localhost:8080/print?s="
+const N     = 300
+
+const STEPPOS   = 16384               // 2^14, inside a message
+const STARTPOS  = 4194304             // 2^22, inside a message
+const BSTARTPOS = 256                 // 2^8
+const LIVEPOS   = 131072              // 2^17
+const MSG       = 67108864            // 2^26
+const STATE     = 67108863
+const BSTEPS    = reg & 255
+const BSTART    = reg / BSTARTPOS & 511
+const LIVE      = reg / LIVEPOS & 511
+const MSGV      = reg / MSG
+const CUR       = reg / MSG & 16383
+const STEPS     = reg / 1099511627776 & 255     // 2^40
+const START     = reg / 281474976710656         // 2^48
+const ODD       = CUR & 1
+
+on_start:
+    reg = 1
+    spawn()
+
+spawn:
+    send(ECHO .. reg * STARTPOS + reg)
+    if reg < N - 1 {
+        reg = reg + 1
+        spawn()
+    } else {
+        reg = (N - 1) * LIVEPOS + 511 * BSTARTPOS
+    }
+
+on_message:
+    reg = recv() * MSG + reg
+    // once LIVE hits 0 the only message left is the print reply: drop it
+    if LIVE {
+        if CUR == 1 {
+            finish()
+        } else {
+            // one step, branchless: odd -> 3x + 1, even -> x / 2
+            send(ECHO .. MSGV - CUR + ODD * (3 * CUR + 1) + (1 - ODD) * (CUR / 2) + STEPPOS)
+            reg = reg & STATE
+        }
+    }
+
+finish:
+    // thread exits: fold its result into the shared best (ties -> smaller start)
+    if (STEPS > BSTEPS) | ((STEPS == BSTEPS) & (START < BSTART)) {
+        reg = (reg & STATE) - BSTEPS - BSTART * BSTARTPOS + STEPS + START * BSTARTPOS - LIVEPOS
+    } else {
+        reg = (reg & STATE) - LIVEPOS
+    }
+    if LIVE == 0 {
+        send(PRINT .. BSTART .. "_takes_" .. BSTEPS .. "_steps")
+    }

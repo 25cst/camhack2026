@@ -1,0 +1,26 @@
+// LeetCode 136: Single Number. [4, 1, 2, 1, 2] -> 4
+//
+// XOR doesn't care about order, so the inputs can arrive in any order and
+// need no tags. A counter lives in the high bits; `+ COUNT` and `^ x`
+// touch disjoint bits, so one statement updates both fields.
+// (Assumes 0 <= x < 2^32.)
+
+const ECHO  = "http://localhost:8080/echo?n="
+const PRINT = "http://localhost:8080/print?s="
+const N     = 5
+const COUNT = 4294967296          // 2^32
+
+on_start:
+    send(ECHO .. 4)
+    send(ECHO .. 1)
+    send(ECHO .. 2)
+    send(ECHO .. 1)
+    send(ECHO .. 2)
+
+on_message:
+    reg = (reg + COUNT) ^ recv()
+    if reg / COUNT == N {
+        // the print reply (0) arrives later as message N + 1: XOR with 0
+        // is a no-op and the count is past N, so it's harmlessly absorbed
+        send(PRINT .. (reg & 4294967295) .. "&n=0")
+    }
