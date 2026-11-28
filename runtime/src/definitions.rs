@@ -1,18 +1,28 @@
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Statement {
+pub struct Statement {
+    line: u64,
+    variant: StatementVariant,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StatementVariant {
     Compound(Vec<Statement>),
     If(NumberExpr, Box<Statement>, Box<Statement>),
-    Store(NumberChunk),
+    Store(NumberExpr),
     Send(StringExpr),
     Invoke(StringChunk),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NumberExpr {
+    Literal(NumberChunk),
     Reg,
     Recv,
+    BitwiseAnd(Box<NumberExpr>, Box<NumberExpr>),
+    BitwiseOr(Box<NumberExpr>, Box<NumberExpr>),
+    BitwiseXor(Box<NumberExpr>, Box<NumberExpr>),
     Eq(Box<NumberExpr>, Box<NumberExpr>),
     Gt(Box<NumberExpr>, Box<NumberExpr>),
     Lt(Box<NumberExpr>, Box<NumberExpr>),
@@ -24,45 +34,49 @@ pub enum NumberExpr {
     Div(Box<NumberExpr>, Box<NumberExpr>),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct StringExpr(Vec<StringExprChunk>);
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StringExpr {
+    Reg,
+    Recv,
+    Number(NumberChunk),
+    String(StringChunk),
+    Concat(Box<StringExpr>, Box<StringExpr>),
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct NumberChunk(u64);
+pub struct NumberChunk(i64);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct StringChunk(String);
-
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum StringExprChunk {
-    Number(NumberChunk),
-    String(StringChunk),
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Program {
     procedures: HashMap<StringChunk, Procedure>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct Procedure(Vec<Statement>);
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Procedure(Statement);
 
-impl StringExpr {
-    pub fn new(chunks: Vec<StringExprChunk>) -> Self {
-        Self(chunks)
+impl Statement {
+    pub fn new(line: u64, variant: StatementVariant) -> Self {
+        Self { line, variant }
     }
 
-    pub fn chunks(&self) -> &[StringExprChunk] {
-        &self.0
+    pub fn line(&self) -> u64 {
+        self.line
+    }
+
+    pub fn variant(&self) -> &StatementVariant {
+        &self.variant
     }
 }
 
 impl NumberChunk {
-    pub fn new(value: u64) -> Self {
+    pub fn new(value: i64) -> Self {
         Self(value)
     }
 
-    pub fn value(&self) -> u64 {
+    pub fn value(&self) -> i64 {
         self.0
     }
 }
@@ -92,11 +106,11 @@ impl Program {
 }
 
 impl Procedure {
-    pub fn new(statements: Vec<Statement>) -> Self {
-        Self(statements)
+    pub fn new(statement: Statement) -> Self {
+        Self(statement)
     }
 
-    pub fn statements(&self) -> &[Statement] {
+    pub fn statement(&self) -> &Statement {
         &self.0
     }
 }
