@@ -2,7 +2,7 @@ use std::{
     num::ParseIntError,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicI64, Ordering},
     },
 };
 
@@ -20,21 +20,63 @@ pub enum ExecutorError {
 }
 
 #[derive(Debug)]
+pub struct PeekableRecv<T> {
+    rx: mpsc::UnboundedReceiver<T>,
+    slot: Option<T>,
+}
+
+impl<T> PeekableRecv<T> {
+    pub fn new(rx: mpsc::UnboundedReceiver<T>) -> Self {
+        Self { rx, slot: None }
+    }
+
+    /// returns whether it is nonempty, otherwise the channel has closed
+    pub async fn wait_nonempty(&mut self) -> bool {
+        if self.slot.is_some() {
+            return true;
+        }
+
+        self.slot = self.rx.recv().await;
+        self.slot.is_some()
+    }
+
+    pub async fn recv(&mut self) -> Option<T> {
+        self.wait_nonempty().await;
+        self.slot.take()
+    }
+}
+
+#[derive(Debug)]
 pub struct ProgramState {
     /// whether on_start has never been ran
     is_fresh: bool,
     /// the only register the executor holds
     register: NumberChunk,
     /// number of sent messages not yet recieved
-    unreceived_messages: Arc<AtomicU64>,
+    unreceived_messages: Arc<AtomicI64>,
 
     /// all the incoming messages comes through here
-    msg_recv: mpsc::Receiver<Result<NumberChunk, ExecutorError>>,
+    msg_recv: PeekableRecv<Result<NumberChunk, ExecutorError>>,
     /// sender to send to msg_recv
-    msg_send: mpsc::Sender<Result<NumberChunk, ExecutorError>>,
+    msg_send: mpsc::UnboundedSender<Result<NumberChunk, ExecutorError>>,
 
     /// reusable reqwest client
     reqwest: reqwest::Client,
+}
+
+impl ProgramState {
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        let (tx, rx) = mpsc::unbounded_channel();
+        Self {
+            is_fresh: true,
+            register: NumberChunk::new(0),
+            unreceived_messages: Arc::new(AtomicI64::new(0)),
+            msg_recv: PeekableRecv::new(rx),
+            msg_send: tx,
+            reqwest: reqwest::Client::new(),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -45,10 +87,23 @@ pub struct ExecutorInstance {
     state: ProgramState,
 }
 
+impl ExecutorInstance {
+    pub fn new(program: Program) -> Self {
+        Self {
+            program,
+            state: ProgramState::new(),
+        }
+    }
+
+    pub async fn execute(&mut self) -> Result<(), ExecutorError> {
+        self.state.execute(&self.program).await
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct MessageSender {
-    unreceived_messages: Arc<AtomicU64>,
-    sender: mpsc::Sender<Result<NumberChunk, ExecutorError>>,
+    unreceived_messages: Arc<AtomicI64>,
+    sender: mpsc::UnboundedSender<Result<NumberChunk, ExecutorError>>,
 }
 
 impl MessageSender {
@@ -57,7 +112,7 @@ impl MessageSender {
         msg: Result<NumberChunk, ExecutorError>,
     ) -> Result<(), mpsc::error::SendError<Result<NumberChunk, ExecutorError>>> {
         self.unreceived_messages.fetch_add(1, Ordering::Relaxed);
-        self.sender.send(msg).await?;
+        self.sender.send(msg)?;
         Ok(())
     }
 }
@@ -106,7 +161,9 @@ impl ProgramState {
         let Some(procedure) = program.procedure(&on_message) else {
             return Ok(());
         };
-        while self.unreceived_messages.load(Ordering::Relaxed) != 0 {
+        while self.unreceived_messages.load(Ordering::Relaxed) != 0
+            && self.msg_recv.wait_nonempty().await
+        {
             self.execute_one(procedure.statement(), program).await?;
         }
 
@@ -141,7 +198,7 @@ impl ProgramState {
                     self.unreceived_messages.fetch_add(1, Ordering::Relaxed);
                     let msg_send = self.msg_send.clone();
                     tokio::spawn(async move {
-                        let _ = match client.get(s.value()).send().await {
+                        match client.get(s.value()).send().await {
                             Ok(ok) if let Err(e) = ok.error_for_status_ref() => {
                                 msg_send.send(Err(ExecutorError::Reqwest(Arc::new(e))))
                             }
@@ -154,7 +211,7 @@ impl ProgramState {
                             },
                             Err(e) => msg_send.send(Err(ExecutorError::Reqwest(Arc::new(e)))),
                         }
-                        .await;
+                        .expect("unbounded channel sending failed, this should not happen");
                     });
                 }
                 StatementVariant::Invoke(method) => stack.push(
@@ -177,14 +234,7 @@ impl StringExpr {
         program_state: &mut ProgramState,
     ) -> Result<StringChunk, ExecutorError> {
         Ok(StringChunk::new(match self {
-            Self::Reg => program_state.register.value().to_string(),
-            Self::Recv => program_state
-                .recv()
-                .await
-                .ok_or(ExecutorError::MpscChannelClosed)??
-                .value()
-                .to_string(),
-            Self::Number(n) => n.value().to_string(),
+            Self::Number(n) => n.evaluate(program_state).await?.value().to_string(),
             Self::String(s) => return Ok(s.clone()),
             Self::Concat(a, b) => {
                 let a = a.evaluate(program_state).await?;
