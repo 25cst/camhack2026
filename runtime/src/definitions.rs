@@ -8,8 +8,8 @@ pub struct Statement {
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum StatementVariant {
-    Compound(Vec<StatementVariant>),
-    If(NumberExpr, Box<StatementVariant>, Box<StatementVariant>),
+    Compound(Vec<Statement>),
+    If(NumberExpr, Box<Statement>, Box<Statement>),
     Store(NumberChunk),
     Send(StringExpr),
     Invoke(StringChunk),
