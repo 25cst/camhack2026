@@ -1,9 +1,15 @@
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Statement {
-    Compound(Vec<Statement>),
-    If(NumberExpr, Box<Statement>, Box<Statement>),
+pub struct Statement {
+    line: u64,
+    variant: StatementVariant,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StatementVariant {
+    Compound(Vec<StatementVariant>),
+    If(NumberExpr, Box<StatementVariant>, Box<StatementVariant>),
     Store(NumberChunk),
     Send(StringExpr),
     Invoke(StringChunk),
