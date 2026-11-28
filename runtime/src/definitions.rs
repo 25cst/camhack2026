@@ -10,7 +10,7 @@ pub struct Statement {
 pub enum StatementVariant {
     Compound(Vec<Statement>),
     If(NumberExpr, Box<Statement>, Box<Statement>),
-    Store(NumberChunk),
+    Store(NumberExpr),
     Send(StringExpr),
     Invoke(StringChunk),
 }
