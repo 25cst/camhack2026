@@ -116,7 +116,7 @@ impl Procedure {
         Self(statement)
     }
 
-    pub fn statements(&self) -> &Statement {
+    pub fn statement(&self) -> &Statement {
         &self.0
     }
 }
