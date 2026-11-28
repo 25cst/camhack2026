@@ -32,6 +32,9 @@ pub struct ProgramState {
     msg_recv: mpsc::Receiver<Result<NumberChunk, ExecutorError>>,
     /// sender to send to msg_recv
     msg_send: mpsc::Sender<Result<NumberChunk, ExecutorError>>,
+
+    /// reusable reqwest client
+    reqwest: reqwest::Client,
 }
 
 #[derive(Debug)]
@@ -62,7 +65,9 @@ impl MessageSender {
 impl ProgramState {
     pub async fn recv(&mut self) -> Option<Result<NumberChunk, ExecutorError>> {
         let msg = self.msg_recv.recv().await;
-        self.unreceived_messages.fetch_sub(1, Ordering::Relaxed);
+        if msg.is_some() {
+            self.unreceived_messages.fetch_sub(1, Ordering::Relaxed);
+        }
         msg
     }
 
@@ -87,83 +92,77 @@ impl ProgramState {
         }
 
         let on_start = StringChunk::new("on_start".to_string());
-        self.execute_one(
-            program
-                .procedure(&on_start)
-                .ok_or(ExecutorError::ProcedureNotFound(on_start.clone()))?
-                .statement(),
-            program,
-        )
-        .await?;
+        let Some(procedure) = program.procedure(&on_start) else {
+            return Ok(());
+        };
+
+        self.execute_one(procedure.statement(), program).await?;
 
         Ok(())
     }
 
     async fn on_message(&mut self, program: &Program) -> Result<(), ExecutorError> {
         let on_message = StringChunk::new("on_message".to_string());
+        let Some(procedure) = program.procedure(&on_message) else {
+            return Ok(());
+        };
         while self.unreceived_messages.load(Ordering::Relaxed) != 0 {
-            self.execute_one(
-                program
-                    .procedure(&on_message)
-                    .ok_or(ExecutorError::ProcedureNotFound(on_message.clone()))?
-                    .statement(),
-                program,
-            )
-            .await?;
+            self.execute_one(procedure.statement(), program).await?;
         }
 
         Ok(())
     }
 
-    #[async_recursion]
     async fn execute_one(
         &mut self,
         statement: &Statement,
         program: &Program,
     ) -> Result<(), ExecutorError> {
-        match statement.variant() {
-            StatementVariant::Compound(substatements) => {
-                for substatement in substatements {
-                    self.execute_one(substatement, program).await?;
+        let mut stack = vec![statement];
+
+        while let Some(statement) = stack.pop() {
+            match statement.variant() {
+                StatementVariant::Compound(substatements) => {
+                    stack.extend(substatements.iter().rev());
                 }
-            }
-            StatementVariant::If(expr, yes, no) => {
-                if expr.evaluate(self).await? == NumberChunk::new(0) {
-                    self.execute_one(no, program).await?;
-                } else {
-                    self.execute_one(yes, program).await?;
+                StatementVariant::If(expr, yes, no) => {
+                    if expr.evaluate(self).await? == NumberChunk::new(0) {
+                        stack.push(no);
+                    } else {
+                        stack.push(yes);
+                    }
                 }
-            }
-            StatementVariant::Store(expr) => {
-                self.register = expr.evaluate(self).await?;
-            }
-            StatementVariant::Send(str_expr) => {
-                let s = str_expr.evaluate(self).await?;
-                self.unreceived_messages.fetch_add(1, Ordering::Relaxed);
-                let msg_send = self.msg_send.clone();
-                tokio::spawn(async move {
-                    let _ = match reqwest::get(s.value()).await {
-                        Ok(ok) => match ok.text().await {
-                            Ok(text) => match text.trim().parse::<i64>() {
-                                Ok(n) => msg_send.send(Ok(NumberChunk::new(n))),
-                                Err(e) => msg_send.send(Err(ExecutorError::ParseInt(e))),
+                StatementVariant::Store(expr) => {
+                    self.register = expr.evaluate(self).await?;
+                }
+                StatementVariant::Send(str_expr) => {
+                    let client = self.reqwest.clone();
+                    let s = str_expr.evaluate(self).await?;
+                    self.unreceived_messages.fetch_add(1, Ordering::Relaxed);
+                    let msg_send = self.msg_send.clone();
+                    tokio::spawn(async move {
+                        let _ = match client.get(s.value()).send().await {
+                            Ok(ok) if let Err(e) = ok.error_for_status_ref() => {
+                                msg_send.send(Err(ExecutorError::Reqwest(Arc::new(e))))
+                            }
+                            Ok(ok) => match ok.text().await {
+                                Ok(text) => match text.trim().parse::<i64>() {
+                                    Ok(n) => msg_send.send(Ok(NumberChunk::new(n))),
+                                    Err(e) => msg_send.send(Err(ExecutorError::ParseInt(e))),
+                                },
+                                Err(e) => msg_send.send(Err(ExecutorError::Reqwest(Arc::new(e)))),
                             },
                             Err(e) => msg_send.send(Err(ExecutorError::Reqwest(Arc::new(e)))),
-                        },
-                        Err(e) => msg_send.send(Err(ExecutorError::Reqwest(Arc::new(e)))),
-                    }
-                    .await;
-                });
-            }
-            StatementVariant::Invoke(method) => {
-                self.execute_one(
+                        }
+                        .await;
+                    });
+                }
+                StatementVariant::Invoke(method) => stack.push(
                     program
                         .procedure(method)
                         .ok_or(ExecutorError::ProcedureNotFound(method.clone()))?
                         .statement(),
-                    program,
-                )
-                .await?;
+                ),
             }
         }
 
@@ -203,7 +202,7 @@ impl NumberExpr {
         program_state: &mut ProgramState,
     ) -> Result<NumberChunk, ExecutorError> {
         Ok(match self {
-            Self::Literal(n) => n.clone(),
+            Self::Literal(n) => *n,
             Self::Reg => program_state.register,
             Self::Recv => program_state
                 .recv()
