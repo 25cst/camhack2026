@@ -20,6 +20,9 @@ pub enum NumberExpr {
     Literal(NumberChunk),
     Reg,
     Recv,
+    BitwiseAnd(Box<NumberExpr>, Box<NumberExpr>),
+    BitwiseOr(Box<NumberExpr>, Box<NumberExpr>),
+    BitwiseXor(Box<NumberExpr>, Box<NumberExpr>),
     Eq(Box<NumberExpr>, Box<NumberExpr>),
     Gt(Box<NumberExpr>, Box<NumberExpr>),
     Lt(Box<NumberExpr>, Box<NumberExpr>),
@@ -35,7 +38,7 @@ pub enum NumberExpr {
 pub struct StringExpr(Vec<StringExprChunk>);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct NumberChunk(u64);
+pub struct NumberChunk(i64);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct StringChunk(String);
@@ -82,11 +85,11 @@ impl StringExpr {
 }
 
 impl NumberChunk {
-    pub fn new(value: u64) -> Self {
+    pub fn new(value: i64) -> Self {
         Self(value)
     }
 
-    pub fn value(&self) -> u64 {
+    pub fn value(&self) -> i64 {
         self.0
     }
 }
