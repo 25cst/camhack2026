@@ -42,6 +42,8 @@ pub struct StringChunk(String);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum StringExprChunk {
+    Reg,
+    Recv,
     Number(NumberChunk),
     String(StringChunk),
     Concat(Box<StringExprChunk>, Box<StringExprChunk>),
