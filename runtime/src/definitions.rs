@@ -50,8 +50,8 @@ pub struct Program {
     procedures: HashMap<StringChunk, Procedure>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct Procedure(Vec<Statement>);
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Procedure(Statement);
 
 impl Statement {
     pub fn new(line: u64, variant: StatementVariant) -> Self {
@@ -112,11 +112,11 @@ impl Program {
 }
 
 impl Procedure {
-    pub fn new(statements: Vec<Statement>) -> Self {
-        Self(statements)
+    pub fn new(statement: Statement) -> Self {
+        Self(statement)
     }
 
-    pub fn statements(&self) -> &[Statement] {
+    pub fn statements(&self) -> &Statement {
         &self.0
     }
 }
