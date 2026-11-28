@@ -4,3 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+async-recursion = "1.2.0"
+reqwest = "0.13.5"
+tokio = { version = "1.54.1", features = ["rt", "sync"] }
