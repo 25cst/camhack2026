@@ -53,6 +53,20 @@ pub struct Program {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Procedure(Vec<Statement>);
 
+impl Statement {
+    pub fn new(line: u64, variant: StatementVariant) -> Self {
+        Self { line, variant }
+    }
+
+    pub fn line(&self) -> u64 {
+        self.line
+    }
+
+    pub fn variant(&self) -> &StatementVariant {
+        &self.variant
+    }
+}
+
 impl StringExpr {
     pub fn new(chunks: Vec<StringExprChunk>) -> Self {
         Self(chunks)
