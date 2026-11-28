@@ -17,6 +17,7 @@ pub enum StatementVariant {
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NumberExpr {
+    Literal(NumberChunk),
     Reg,
     Recv,
     Eq(Box<NumberExpr>, Box<NumberExpr>),
@@ -43,6 +44,7 @@ pub struct StringChunk(String);
 pub enum StringExprChunk {
     Number(NumberChunk),
     String(StringChunk),
+    Concat(Box<StringExprChunk>, Box<StringExprChunk>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
