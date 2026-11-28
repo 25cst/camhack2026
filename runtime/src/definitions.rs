@@ -34,23 +34,20 @@ pub enum NumberExpr {
     Div(Box<NumberExpr>, Box<NumberExpr>),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct StringExpr(Vec<StringExprChunk>);
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StringExpr {
+    Reg,
+    Recv,
+    Number(NumberChunk),
+    String(StringChunk),
+    Concat(Box<StringExpr>, Box<StringExpr>),
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct NumberChunk(i64);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct StringChunk(String);
-
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum StringExprChunk {
-    Reg,
-    Recv,
-    Number(NumberChunk),
-    String(StringChunk),
-    Concat(Box<StringExprChunk>, Box<StringExprChunk>),
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Program {
@@ -71,16 +68,6 @@ impl Statement {
 
     pub fn variant(&self) -> &StatementVariant {
         &self.variant
-    }
-}
-
-impl StringExpr {
-    pub fn new(chunks: Vec<StringExprChunk>) -> Self {
-        Self(chunks)
-    }
-
-    pub fn chunks(&self) -> &[StringExprChunk] {
-        &self.0
     }
 }
 
