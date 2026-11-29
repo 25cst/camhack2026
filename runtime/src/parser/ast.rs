@@ -9,6 +9,7 @@ use crate::parser::lex::TokenData::{
 };
 
 pub type Error = ErrorWithRegion<ErrorCat>;
+#[derive(Debug, Clone)]
 pub enum ErrorCat {
     ExpectedProc,
     ExpectedIdent,
@@ -57,7 +58,7 @@ impl AstGen {
         return ErrorCat::ExpectedProc.with(ident.region).into();
     }
 
-    fn parse_block(&self, mut i: usize) -> Result<(usize, Statement), Error> {
+    fn parse_block(&self, i: usize) -> Result<(usize, Statement), Error> {
         let (mut i, lbr_tok) = self.expect_consume_t_ex(i, LBrace)?;
         let mut smts = Vec::new();
         while self.get(i).map(|v| &v.data) != Some(&RBrace) {
@@ -206,8 +207,8 @@ impl AstGen {
             unaries.push(td);
         }
         let (i, mut expr) = self.parse_expr_grouping_or_atom(i)?;
-        // Now apply the unaries to the inner expr in last-first order (no more parsing)
-        for u in unaries {
+        // Now apply the unaries to the inner expr in last-first order (last applied first to arg)
+        for u in unaries.into_iter().rev() {
             let zero = NumberExpr::Literal(NumberChunk::new(0));
             if u == &Plus {
                 expr = NumberExpr::Add(Box::new(zero), Box::new(expr)); // useless but fun

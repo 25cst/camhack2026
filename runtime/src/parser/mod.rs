@@ -6,6 +6,7 @@ mod lex;
 
 pub type Region = common::Region;
 
+#[derive(Debug, Clone)]
 pub enum ErrorCat {
     LexerError(lex::ErrorCat),
     AstError(ast::ErrorCat),

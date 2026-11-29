@@ -14,10 +14,10 @@ impl Region {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ErrorWithRegion<D: ErrorData> {
-    region: Region,
-    data: D
+    pub region: Region,
+    pub data: D
 }
 
 impl<D: ErrorData> ErrorWithRegion<D> {

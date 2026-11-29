@@ -135,6 +135,7 @@ mod lex_impl {
 
     pub type Error = ErrorWithRegion<ErrorCat>;
 
+    #[derive(Debug, Clone)]
     pub enum ErrorCat {
         InvalidToken,
         NonTermString,
@@ -234,7 +235,11 @@ mod lex_impl {
                     return ErrorCat::NonTermString.with(Region::new(start, i)).into();
                 } else if self[i] == '\\' {
                     // TODO: proper escapes?
-                    v_chars.push(self[i + 1]);
+                    let escaped = self[i + 1];
+                    if escaped == '\n' {
+                        return ErrorCat::NonTermString.with(Region::new(start, i + 1)).into();
+                    }
+                    v_chars.push(escaped);
                     i += 2; // and escaped char
                 } else if self[i] == '"' {
                     return Result::Ok(
