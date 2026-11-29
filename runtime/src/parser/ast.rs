@@ -4,7 +4,7 @@ use super::common::*;
 use super::lex::{Token, TokenData};
 use crate::definitions::*;
 use crate::parser::lex::TokenData::{
-    Assign, Concat_, Divide, Eq, Ge, Gt, Ident, LBrace, LPar, Le, Lt, Minus, Neq, Number, Plus, RBrace, RPar, Str, Times,
+    Assign, Bitand, Bitor, Concat_, Divide, Eq, Ge, Gt, Ident, LBrace, LPar, Le, Lt, Minus, Neq, Number, Plus, RBrace, RPar, Str, Times,
 };
 
 pub type Error = ErrorWithRegion<ErrorCat>;
@@ -155,14 +155,17 @@ impl AstGen {
     // 2. + - (unary)
     // 3. * /
     // 4. + -
-    // 5. comparisons  <- Note: this is quite unusual but makes sense given we only allow int comparisons
-    // 6. .. (concat)
+    // 5. & (bitwise)
+    // 6. TODO ^ (bitwise)
+    // 7. | (bitwise)
+    // 8. comparisons  <- Note: this is quite unusual but makes sense given we only allow int comparisons
+    // 9. .. (concat)
     fn parse_number_expr(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
-        let (mut i, mut expr) = self.parse_number_algebra(i)?;
+        let (mut i, mut expr) = self.parse_number_bitor(i)?;
         // Omega Crazy Rust syntax omg what?!
         while let Some((i2, _t, td @ (Eq | Neq | Gt | Lt | Le | Ge))) = self.maybe_consume(i) {
             i = i2;
-            let (i2, expr_inner) = self.parse_number_algebra(i)?;
+            let (i2, expr_inner) = self.parse_number_bitor(i)?;
             i = i2;
             expr = match td {
                 Eq => NumberExpr::Eq(Box::new(expr), Box::new(expr_inner)),
@@ -176,7 +179,29 @@ impl AstGen {
         }
         Ok((i, expr))
     }
-    fn parse_number_algebra(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
+    fn parse_number_bitor(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
+        let (mut i, mut expr) = self.parse_number_bitand(i)?;
+        // Omega Crazy Rust syntax omg what?!
+        while let Some((i2, _t, Bitor)) = self.maybe_consume(i) {
+            i = i2;
+            let (i2, expr_inner) = self.parse_number_bitand(i)?;
+            i = i2;
+            expr = NumberExpr::BitwiseOr(Box::new(expr), Box::new(expr_inner));
+        }
+        Ok((i, expr))
+    }
+    fn parse_number_bitand(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
+        let (mut i, mut expr) = self.parse_number_addsub(i)?;
+        // Omega Crazy Rust syntax omg what?!
+        while let Some((i2, _t, Bitand)) = self.maybe_consume(i) {
+            i = i2;
+            let (i2, expr_inner) = self.parse_number_addsub(i)?;
+            i = i2;
+            expr = NumberExpr::BitwiseAnd(Box::new(expr), Box::new(expr_inner));
+        }
+        Ok((i, expr))
+    }
+    fn parse_number_addsub(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
         let (mut i, mut expr) = self.parse_expr_term(i)?;
         // Omega Crazy Rust syntax omg what?!
         while let Some((i2, _t, td @ (Plus | Minus))) = self.maybe_consume(i) {
