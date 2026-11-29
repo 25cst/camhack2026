@@ -36,16 +36,41 @@ impl AstGen {
 
     pub fn run(&self/* no reason for gluttony due to lack of mutable state*/) -> Result<Program, Error> {
         let mut i = 0usize;
-        let mut namespace = HashMap::new();
+        let mut funcs = HashMap::new();
+        let mut consts = HashMap::new();
         while !self.eof(i) {
-            let (i2, name, p) = self.parse_procedure(i)?;
-            if namespace.contains_key(&name) {
-                return ErrorCat::DuplicateFunction.with(self.get(i).map(|t| t.region).unwrap_or(Region::new(0, 0))).into();
-            }
-            namespace.insert(name, p);
-            i = i2;
+            i = self.parse_toplevel(i, &mut funcs, &mut consts)?;
         }
-        Ok(Program::new(namespace))
+        Ok(Program::new(funcs, consts))
+    }
+
+    fn parse_toplevel(&self, i: usize, funcs: &mut HashMap<StringChunk, Procedure>, 
+            consts: &mut HashMap<StringChunk, StringExpr>) -> Result<usize, Error> {
+        match self.must_consume_ex(i)? {
+            (mut i, t, Ident(s)) if s == "const" => {
+                if let Some(Ident(name)) = self.get(i).map(|d| &d.data) {
+                    i += 1;
+                    let i = self.expect_consume_t(i, Assign)?;
+                    let (i, expr) = self.parse_string_expr(i)?;
+                    let name_chunk = StringChunk::new(name.clone());
+                    if consts.contains_key(&name_chunk) {
+                        return ErrorCat::DuplicateFunction.with(self.get(i).map(|t| t.region).unwrap_or(Region::new(0, 0))).into();
+                    }
+                    consts.insert(name_chunk, expr);
+                    Ok(i)
+                } else {
+                    ErrorCat::ExpectedIdent.with(t.region).into()
+                }
+            }
+            _ => {
+                let (i2, name, p) = self.parse_procedure(i)?;
+                if funcs.contains_key(&name) {
+                    return ErrorCat::DuplicateFunction.with(self.get(i).map(|t| t.region).unwrap_or(Region::new(0, 0))).into();
+                }
+                funcs.insert(name, p);
+                Ok(i2)
+            }
+        }
     }
 
     fn parse_procedure(&self, mut i: usize) -> Result<(usize, StringChunk, Procedure), Error> {
@@ -127,7 +152,6 @@ impl AstGen {
                         ),
                     ))
                 }
-                
             }
             Ident(s) if s == "send" => {
                 let (i, expr) = self.parse_string_expr(i)?;
@@ -301,6 +325,9 @@ impl AstGen {
                 }
             },
             (i, _, Ident(s)) if s == "recv" => Ok((i, NumberExpr::Recv)),
+            (i, _, Ident(s)) if !["send", "print", "debug", "invoke"].contains(&s.as_str()) => {
+                Ok((i, NumberExpr::Constant(StringChunk::new(s.clone()))))
+            },
             (_, t, _) => ErrorCat::IllegalExpr.with(t.region).into(),
         }
     }
