@@ -1,15 +1,15 @@
 import { useCallback, useRef, useState } from 'react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { FolderIcon, TerminalIcon } from '../components/icons'
+import { FolderIcon, PencilIcon, TerminalIcon } from '../components/icons'
 import type { TabSpec } from '../components/PanelHeader'
 import type { EditorHandle } from '../editor/CodeEditor'
 import { splitExtension } from '../lib/fileNames'
 import { useIsMobile } from '../lib/useMediaQuery'
-import { getProject, type Project } from '../playground'
+import { demoProjects, getProject, type Project } from '../playground'
 import { OutputView } from '../playground/OutputView'
 import { ProjectDrawer } from '../playground/ProjectDrawer'
-import { useUserProjects } from '../playground/userProjects'
+import { copyProject, isDemo, useUserProjects } from '../playground/userProjects'
 import { useRunner } from '../runner/useRunner'
 import { caseRun } from '../workspace/caseRun'
 import { CodePane } from '../workspace/CodePane'
@@ -17,7 +17,6 @@ import { DiagramView } from '../workspace/DiagramView'
 import { DesktopWorkspace, MobileWorkspace, TabbedPanel } from '../workspace/layout'
 import { NetworkView } from '../workspace/NetworkView'
 import { RunVerdict } from '../workspace/RunVerdict'
-import { hasSavedFiles } from '../workspace/savedFiles'
 import { codeTab, diagramTab, networkTab } from '../workspace/tabs'
 import { useDebugKeys } from '../workspace/useDebugKeys'
 import { useWorkspaceFiles } from '../workspace/useWorkspaceFiles'
@@ -35,22 +34,30 @@ const NO_TIME_LIMIT_MS = 2 ** 31 - 1
 
 export function PlaygroundPage() {
   const { project: id } = useParams()
-  const { search } = useLocation()
+  const { search, state } = useLocation()
   const mine = useUserProjects()
-  // /playground is "My project"; once that's deleted, the first of the others.
+  // Going to /playground opens the project list, over the old "My project" if
+  // there is one, else the first project, else the first demo. Picking a
+  // project from the list doesn't.
+  const browse = (state as { browse?: boolean } | null)?.browse ?? !id
   const project = id ? (mine.find((p) => p.id === id) ?? getProject(id)) : mine.find((p) => p.id === '')
-  if (!id && !project) return <Navigate to={{ pathname: `/playground/${mine[0].id}`, search }} replace />
+  if (!id && !project) {
+    const first = mine[0] ?? demoProjects[0]
+    return <Navigate to={{ pathname: `/playground/${first.id}`, search }} state={{ browse }} replace />
+  }
   if (!project) return <Navigate to={{ pathname: '/playground', search }} replace />
   // Keyed so every piece of state resets when switching projects.
-  return <Playground key={project.slug} project={project} />
+  return <Playground key={project.slug} project={project} browse={browse} />
 }
 
-function Playground({ project }: { project: Project }) {
+function Playground({ project, browse }: { project: Project; browse: boolean }) {
   const navigate = useNavigate()
-  const { search, state } = useLocation()
+  const { search } = useLocation()
   const isMobile = useIsMobile()
   const editor = useRef<EditorHandle>(null)
-  const files = useWorkspaceFiles(project, editor)
+  // Demos can be read, run and debugged, but only changed in a copy.
+  const demo = isDemo(project)
+  const files = useWorkspaceFiles(project, editor, demo)
   const { state: run, run: startRun, cancel, debug, setBreakpoints } = useRunner()
   // One input, put on the queue of the node it names: the first file's unless picked.
   const [input, setInput] = useState({ node: '', value: '[]' })
@@ -58,20 +65,26 @@ function Playground({ project }: { project: Project }) {
   const inputNode = nodes.includes(input.node) ? input.node : nodes[0]
   const inputs = { [inputNode]: input.value }
 
-  // Arriving at an untouched blank project, show what else there is (but not
-  // when it was just picked from the list).
-  const picked = (state as { picked?: boolean } | null)?.picked
-  const [drawerOpen, setDrawerOpen] = useState(
-    () => !picked && project.id === '' && !hasSavedFiles(project.slug),
-  )
+  const [drawerOpen, setDrawerOpen] = useState(browse)
   const closeDrawer = useCallback(() => setDrawerOpen(false), [setDrawerOpen])
   const openProject = (p: Project) => {
     setDrawerOpen(false)
-    if (p.slug !== project.slug) navigate({ pathname: p.id ? `/playground/${p.id}` : '/playground', search }, { state: { picked: true } })
+    if (p.slug !== project.slug) navigate({ pathname: p.id ? `/playground/${p.id}` : '/playground', search }, { state: { browse: false } })
   }
   const onDeleted = (p: Project) => {
-    if (p.slug === project.slug) navigate({ pathname: '/playground', search }, { replace: true, state: { picked: true } })
+    if (p.slug === project.slug) navigate({ pathname: '/playground', search }, { replace: true })
   }
+  const editCopy = (
+    <button
+      type="button"
+      onClick={() => openProject(copyProject(project))}
+      title="Demos can't be changed: copy this one to your projects and open it"
+      className="flex h-7 shrink-0 items-center gap-1.5 rounded-[5px] px-2 text-xs font-medium text-label-1 hover:bg-fill-3"
+    >
+      <PencilIcon className="size-3.5 text-label-2" />
+      Edit a copy
+    </button>
+  )
 
   // -------------------------------------------------------------- tabs
   const outputTabs: TabSpec<OutputTab>[] = project.diagram ? [...baseOutputTabs, diagramTab] : baseOutputTabs
@@ -111,6 +124,7 @@ function Playground({ project }: { project: Project }) {
       files={files}
       diagnostics={run.diagnostics}
       paused={run.paused}
+      readOnly={demo}
       editorRef={editor}
       onBreakpoints={setBreakpoints}
       onRun={onRun}
@@ -191,7 +205,7 @@ function Playground({ project }: { project: Project }) {
         tabs={mobileTabs}
         active={mobileActive}
         onSelect={selectMobile}
-        right={mobilePane === 'output' && <RunVerdict run={run} />}
+        right={mobilePane === 'output' ? <RunVerdict run={run} /> : demo && editCopy}
         pane={mobilePane}
         panes={{ code: codePane, output: outputBody }}
       />
@@ -202,7 +216,7 @@ function Playground({ project }: { project: Project }) {
     <DesktopWorkspace nav={nav} overlay={drawer}>
       <Group orientation="horizontal" className="h-full">
         <Panel id="code" defaultSize="50%" minSize="20%">
-          <TabbedPanel tabs={[codeTab]} active="code" onSelect={() => editor.current?.focus()}>
+          <TabbedPanel tabs={[codeTab]} active="code" onSelect={() => editor.current?.focus()} right={demo && editCopy}>
             {codePane}
           </TabbedPanel>
         </Panel>

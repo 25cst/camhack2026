@@ -36,9 +36,14 @@ export interface WorkspaceFiles {
 /**
  * The player's files. The editor owns the documents; this mirrors them (in
  * tab order) for running, saving, and re-seeding the editor when it remounts.
+ * `readOnly` files are always the starter ones and never saved.
  */
-export function useWorkspaceFiles(problem: FileSource, editor: RefObject<EditorHandle | null>): WorkspaceFiles {
-  const [saved, setSaved] = useState(() => restoreFiles(problem))
+export function useWorkspaceFiles(
+  problem: FileSource,
+  editor: RefObject<EditorHandle | null>,
+  readOnly = false,
+): WorkspaceFiles {
+  const [saved, setSaved] = useState(() => (readOnly ? problem.files : restoreFiles(problem)))
   const files = useRef(saved)
   const [names, setNames] = useState(() => saved.map((f) => f.name))
   const [active, setActive] = useState(names[0])

@@ -11,13 +11,15 @@ interface Props {
   files: WorkspaceFiles
   diagnostics: SourceDiagnostic[]
   paused: PausedAt | null
+  /** The files can be read, selected and copied, but not changed, added, renamed or reset. */
+  readOnly?: boolean
   editorRef: RefObject<EditorHandle | null>
   onBreakpoints(breakpoints: Breakpoints): void
   onRun(): void
 }
 
 /** File tabs + toolbar, editor, status bar. The panel header is rendered by the layout. */
-export function CodePane({ files, diagnostics, paused, editorRef, onBreakpoints, onRun }: Props) {
+export function CodePane({ files, diagnostics, paused, readOnly = false, editorRef, onBreakpoints, onRun }: Props) {
   const [cursor, setCursor] = useState<[number, number]>([1, 1])
   const onCursor = useCallback((line: number, column: number) => setCursor([line, column]), [])
   // What the editor shows: run diagnostics, replaced by the live syntax check.
@@ -39,25 +41,33 @@ export function CodePane({ files, diagnostics, paused, editorRef, onBreakpoints,
           onRename={files.rename}
           onMove={files.move}
           onFocusEditor={() => editorRef.current?.focus()}
+          readOnly={readOnly}
         />
-        <span className="flex shrink-0 items-center gap-1.5 pl-1 text-xs text-label-3">
-          <span className={`size-1 rounded-full ${files.isSaved ? 'bg-label-3' : 'bg-medium'}`} />
-          {files.isSaved ? 'Saved' : 'Saving…'}
-        </span>
-        <button
-          type="button"
-          onClick={files.reset}
-          title="Reset to the starter files (edits can be undone with Ctrl+Z; added or deleted files can't)"
-          aria-label="Reset to default code"
-          className="flex size-6 shrink-0 items-center justify-center rounded-[5px] text-label-2 hover:bg-fill-3 hover:text-label-1"
-        >
-          <ResetIcon className="size-4" />
-        </button>
+        {readOnly ? (
+          <span className="shrink-0 px-1 text-xs text-label-3">Read-only</span>
+        ) : (
+          <>
+            <span className="flex shrink-0 items-center gap-1.5 pl-1 text-xs text-label-3">
+              <span className={`size-1 rounded-full ${files.isSaved ? 'bg-label-3' : 'bg-medium'}`} />
+              {files.isSaved ? 'Saved' : 'Saving…'}
+            </span>
+            <button
+              type="button"
+              onClick={files.reset}
+              title="Reset to the starter files (edits can be undone with Ctrl+Z; added or deleted files can't)"
+              aria-label="Reset to default code"
+              className="flex size-6 shrink-0 items-center justify-center rounded-[5px] text-label-2 hover:bg-fill-3 hover:text-label-1"
+            >
+              <ResetIcon className="size-4" />
+            </button>
+          </>
+        )}
       </div>
 
       <div className="min-h-0 flex-1">
         <CodeEditor
           ref={editorRef}
+          readOnly={readOnly}
           files={files.names}
           active={files.active}
           initialValue={files.contentOf}

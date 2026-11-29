@@ -16,6 +16,8 @@ interface Props {
   onMove(file: string, index: number): void
   /** Renaming was confirmed or cancelled from the keyboard: hand focus back. */
   onFocusEditor(): void
+  /** Files can only be picked: not renamed, moved, deleted or added. */
+  readOnly?: boolean
 }
 
 /**
@@ -33,6 +35,7 @@ export function FileTabs({
   onRename,
   onMove,
   onFocusEditor,
+  readOnly = false,
 }: Props) {
   const [renaming, setRenaming] = useState<string | null>(null)
   const dragged = useRef<string | null>(null)
@@ -100,7 +103,7 @@ export function FileTabs({
               role="tab"
               aria-selected={file === active}
               tabIndex={0}
-              draggable
+              draggable={!readOnly}
               onDragStart={(e) => {
                 dragged.current = file
                 e.dataTransfer.effectAllowed = 'move'
@@ -112,19 +115,19 @@ export function FileTabs({
               }}
               onDragEnd={() => (dragged.current = null)}
               onClick={() => onSelect(file)}
-              onDoubleClick={() => setRenaming(file)}
+              onDoubleClick={() => !readOnly && setRenaming(file)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') onSelect(file)
-                if (e.key === 'F2') setRenaming(file)
+                if (e.key === 'F2' && !readOnly) setRenaming(file)
               }}
-              title={`${file} (double-click to rename, drag to reorder)`}
+              title={readOnly ? file : `${file} (double-click to rename, drag to reorder)`}
               className={`group flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-[5px] pr-1 pl-2 font-mono text-xs select-none ${
                 file === active ? 'bg-fill-3 text-label-1' : 'text-label-2 hover:bg-fill-2 hover:text-label-1'
               }`}
             >
               {file}
               {withErrors.has(file) && <span className="size-1.5 rounded-full bg-red-s" aria-label="has errors" />}
-              {files.length > 1 ? (
+              {files.length > 1 && !readOnly ? (
                 <button
                   type="button"
                   aria-label={`Delete ${file}`}
@@ -144,15 +147,17 @@ export function FileTabs({
             </div>
           ),
         )}
-        <button
-          type="button"
-          onClick={() => setRenaming(onAdd())}
-          title="New file"
-          aria-label="New file"
-          className="flex size-6 shrink-0 items-center justify-center rounded-[5px] text-label-2 hover:bg-fill-3 hover:text-label-1"
-        >
-          <PlusIcon className="size-3.5" />
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={() => setRenaming(onAdd())}
+            title="New file"
+            aria-label="New file"
+            className="flex size-6 shrink-0 items-center justify-center rounded-[5px] text-label-2 hover:bg-fill-3 hover:text-label-1"
+          >
+            <PlusIcon className="size-3.5" />
+          </button>
+        )}
       </div>
     </div>
   )

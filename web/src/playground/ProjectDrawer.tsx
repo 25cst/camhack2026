@@ -4,7 +4,7 @@ import { plural } from '../lib/plural'
 import { useDismiss } from '../lib/useDismiss'
 import { restoreFiles } from '../workspace/savedFiles'
 import { demoProjects, type Project } from '.'
-import { copyProject, createProject, deleteProject, renameProject, untitled, useUserProjects } from './userProjects'
+import { copyProject, createProject, deleteProject, moveProject, renameProject, untitled, useUserProjects } from './userProjects'
 
 interface Props {
   open: boolean
@@ -17,8 +17,9 @@ interface Props {
 
 /**
  * The project list, sliding in over the left of the workspace. Picking a
- * project opens it; Escape or a click outside closes the list. Each project's
- * menu renames, copies or deletes the player's own, and copies a demo.
+ * project opens it; Escape or a click outside closes the list. The player's
+ * own can be dragged into another order, and each one's menu renames, copies
+ * or deletes it; a demo's copies it.
  */
 export function ProjectDrawer({ open, current, onOpenProject, onDeleted, onClose }: Props) {
   const mine = useUserProjects()
@@ -28,6 +29,8 @@ export function ProjectDrawer({ open, current, onOpenProject, onDeleted, onClose
   /** The project whose menu is open. */
   const [menuOpen, setMenu] = useState<string | null>(null)
   const menu = open ? menuOpen : null
+  /** The id of the project being dragged. */
+  const dragged = useRef<string | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -71,6 +74,19 @@ export function ProjectDrawer({ open, current, onOpenProject, onDeleted, onClose
       active={p.slug === current.slug}
       onOpen={() => onOpenProject(p)}
       onRename={own ? () => setEditing(p.slug) : undefined}
+      drag={
+        own
+          ? {
+              onStart: () => (dragged.current = p.id),
+              onOver: () => {
+                if (dragged.current === null) return false
+                moveProject(dragged.current, mine.indexOf(p))
+                return true
+              },
+              onEnd: () => (dragged.current = null),
+            }
+          : undefined
+      }
       actions={actions(p, own)}
       menuOpen={menu === p.slug}
       onMenu={(o) => setMenu(o ? p.slug : null)}
@@ -193,6 +209,7 @@ function ProjectRow({
   active,
   onOpen,
   onRename,
+  drag,
   actions,
   menuOpen,
   onMenu,
@@ -202,6 +219,8 @@ function ProjectRow({
   active: boolean
   onOpen(): void
   onRename?(): void
+  /** For the player's own: dragging one over another moves it there. onOver says whether a project is being dragged. */
+  drag?: { onStart(): void; onOver(): boolean; onEnd(): void }
   actions: MenuAction[]
   menuOpen: boolean
   onMenu(open: boolean): void
@@ -212,8 +231,17 @@ function ProjectRow({
         type="button"
         onClick={onOpen}
         onDoubleClick={onRename}
+        draggable={drag !== undefined}
+        onDragStart={(e) => {
+          drag?.onStart()
+          e.dataTransfer.effectAllowed = 'move'
+        }}
+        onDragOver={(e) => {
+          if (drag?.onOver()) e.preventDefault()
+        }}
+        onDragEnd={drag?.onEnd}
         aria-current={active}
-        title={onRename && 'Double-click to rename'}
+        title={onRename && 'Double-click to rename, drag to reorder'}
         className={`block w-full rounded-lg py-2.5 pr-10 pl-3 text-left ${active ? 'bg-fill-3' : 'hover:bg-fill-2'}`}
       >
         <div className="flex items-baseline gap-2">

@@ -1,11 +1,9 @@
-// The player's own playground projects, saved in this browser. The first one,
-// "My project", lives at /playground and the others at /playground/<id>, each
-// with its own saved files. There is always at least one: deleting the last
-// brings back an empty "My project".
+// The player's own playground projects, saved in this browser, each at
+// /playground/<id> with its own saved files. There are none to begin with.
 
 import { useSyncExternalStore } from 'react'
 import { keys, load, remove, save } from '../lib/storage'
-import { restoreFiles, storeFiles } from '../workspace/savedFiles'
+import { hasSavedFiles, restoreFiles, storeFiles } from '../workspace/savedFiles'
 import { blankProject, demoProjects, type Project } from '.'
 
 interface SavedProject {
@@ -15,7 +13,11 @@ interface SavedProject {
   base?: string
 }
 
-const DEFAULT: SavedProject = { id: '', title: 'My project' }
+/**
+ * There used to always be a "My project" at /playground: keep it for anyone
+ * who wrote something in it before there was a project list.
+ */
+const LEGACY: SavedProject = { id: '', title: 'My project' }
 
 const listeners = new Set<() => void>()
 let saved: SavedProject[] | null = null
@@ -28,10 +30,10 @@ function toProject({ id, title, base }: SavedProject): Project {
 
 function stored(): SavedProject[] {
   const raw = load<unknown>(keys.projects, null)
-  const list = Array.isArray(raw)
+  if (raw === null) return hasSavedFiles(blankProject.slug) ? [LEGACY] : []
+  return Array.isArray(raw)
     ? raw.filter((p): p is SavedProject => typeof p?.id === 'string' && typeof p?.title === 'string')
     : []
-  return list.length > 0 ? list : [DEFAULT]
 }
 
 function current(): SavedProject[] {
@@ -44,7 +46,7 @@ function getSnapshot(): Project[] {
 
 function write(list: SavedProject[]) {
   save(keys.projects, list)
-  saved = list.length > 0 ? list : [DEFAULT]
+  saved = list
   snapshot = null
   for (const listener of listeners) listener()
 }
@@ -54,7 +56,7 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
-/** The player's projects, in the order made. */
+/** The player's projects, in their order: new ones go on top. */
 export function useUserProjects(): Project[] {
   return useSyncExternalStore(subscribe, getSnapshot)
 }
@@ -73,24 +75,35 @@ export const untitled = () => freeTitle()
 
 const newId = () => `p-${Math.random().toString(36).slice(2, 8)}`
 
-/** A new project with one node, like a blank one. */
+/** A new project with one node, like a blank one, at the top. */
 export function createProject(title: string): Project {
   const project = { id: newId(), title: title.trim() || untitled() }
-  write([...current(), project])
+  write([project, ...current()])
   return toProject(project)
 }
 
-/** A new project with a copy of another's files (a demo's or the player's), right after it. */
+export const isDemo = (project: Project) => demoProjects.some((d) => d.slug === project.slug)
+
+/** A new project with a copy of another's files: right after the player's, or at the top for a demo's starter files. */
 export function copyProject(from: Project): Project {
-  const demo = demoProjects.some((d) => d.slug === from.slug)
+  const demo = isDemo(from)
   const source = current().find((p) => p.id === from.id)
   const copy = { id: newId(), title: freeTitle(`${from.title} copy`), base: demo ? from.id : source?.base }
   const project = toProject(copy)
-  storeFiles(project, restoreFiles(from))
+  storeFiles(project, demo ? from.files : restoreFiles(from))
   const list = current()
-  const at = source ? list.indexOf(source) + 1 : list.length
+  const at = source ? list.indexOf(source) + 1 : 0
   write([...list.slice(0, at), copy, ...list.slice(at)])
   return project
+}
+
+/** Moves the project to `index` in the list. */
+export function moveProject(id: string, index: number) {
+  const list = current()
+  const project = list.find((p) => p.id === id)
+  if (!project || list[index] === project) return
+  const rest = list.filter((p) => p !== project)
+  write([...rest.slice(0, index), project, ...rest.slice(index)])
 }
 
 export function renameProject(id: string, title: string) {

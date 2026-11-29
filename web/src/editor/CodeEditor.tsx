@@ -59,6 +59,8 @@ interface Props {
   onDiagnostics(counts: DiagnosticCounts): void
   onCursor(line: number, column: number): void
   onRun(): void
+  /** Text can be selected and copied, but not changed. Read once, on mount. */
+  readOnly?: boolean
   ref?: Ref<EditorHandle>
 }
 
@@ -117,6 +119,7 @@ export function CodeEditor({
   onDiagnostics,
   onCursor,
   onRun,
+  readOnly = false,
   ref,
 }: Props) {
   const parent = useRef<HTMLDivElement>(null)
@@ -215,6 +218,9 @@ export function CodeEditor({
       ]),
       languageSupport(),
       darkTheme,
+      // readOnly stops typing and editing commands; the filter also stops the
+      // ones that don't check it, like accepting a completion.
+      readOnly ? [EditorState.readOnly.of(true), EditorState.changeFilter.of(() => false)] : [],
       EditorView.contentAttributes.of({ autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) callbacks.current.onChange(shown.current, update.state.doc.toString())
