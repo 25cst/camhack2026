@@ -43,3 +43,8 @@ Number operators, tightest first (binary ones are left-associative):
 | `^` | |
 | `\|` | |
 | `== != < > <= >=` | |
+
+## Constants
+`const NAME = <str>` at the top level, next to procedures. Constants are worked out once, before the program starts, so they can use other constants (in any order) but not `reg` or `recv`.
+
+A constant can go anywhere a number can (`reg = SIZE * 2`). One whose value is a string (`const URL = "http://example.com/"`) only works on its own in a string expression (`send URL .. "?n=" .. reg`); using it as a number is a runtime error.

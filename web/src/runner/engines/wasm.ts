@@ -1,6 +1,6 @@
 import type { SourceFile } from '../protocol'
 import { checkSource, describeRuntimeError, loadRuntime, RuntimeMissingError } from '../wasmRuntime'
-import { EngineUnavailableError, type Engine } from './types'
+import { EngineUnavailableError, ProgramError, type Engine } from './types'
 
 // The real engine: the Rust runtime (../../../../runtime) compiled to wasm.
 //
@@ -77,7 +77,19 @@ export const wasmEngine: Engine = {
       try {
         await session.run(messages)
       } catch (e) {
-        // Runtime errors arrive as strings; anything else (e.g. a wasm trap) is unexpected.
+        // Anything but these (e.g. a wasm trap) is unexpected.
+        if (e instanceof rt.RuntimeError) {
+          const { line, message } = e
+          e.free()
+          const description = describeRuntimeError(message)
+          if (line === undefined) throw new ProgramError(`${file.name}: ${description}`)
+          throw new ProgramError(`${file.name}, line ${line}: ${description}`, {
+            file: file.name,
+            severity: 'error',
+            message: description,
+            line,
+          })
+        }
         if (typeof e === 'string') throw new Error(`${file.name}: ${describeRuntimeError(e)}`)
         throw e
       } finally {

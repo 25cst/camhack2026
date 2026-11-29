@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     num::ParseIntError,
     sync::{
         Arc,
@@ -19,6 +20,41 @@ pub enum ExecutorError {
     ProcedureNotFound(StringChunk),
     MpscChannelClosed,
     DebuggerBroadcastLagged,
+    ConstantNotFound(StringChunk),
+    /// a string constant used where a number is expected
+    ConstantNotNumber(StringChunk),
+    /// a constant defined in terms of itself
+    CyclicConstant(StringChunk),
+    /// constants are evaluated before the program starts, so they cannot use reg or recv
+    RegInConstant,
+    RecvInConstant,
+    /// the error happened on this line (0-based)
+    AtLine(u64, Box<ExecutorError>),
+}
+
+impl ExecutorError {
+    /// tag the error with the line it happened on, unless it already has one
+    pub fn at(self, line: u64) -> Self {
+        match self {
+            Self::AtLine(..) => self,
+            e => Self::AtLine(line, Box::new(e)),
+        }
+    }
+}
+
+/// what a constant evaluated to
+#[derive(Debug, Clone)]
+pub enum ConstantValue {
+    Number(NumberChunk),
+    String(StringChunk),
+}
+
+#[derive(Debug)]
+enum ConstantSlot {
+    /// (line it is defined on, definition)
+    Unevaluated(u64, StringExpr),
+    Evaluating,
+    Evaluated(ConstantValue),
 }
 
 #[derive(Debug)]
@@ -56,6 +92,10 @@ pub struct ProgramState {
     register: NumberChunk,
     /// number of sent messages not yet recieved
     unreceived_messages: Arc<AtomicI64>,
+    /// the program's constants, all evaluated before on_start
+    constants: HashMap<StringChunk, ConstantSlot>,
+    /// whether the constants are being evaluated, when reg and recv are not allowed
+    evaluating_constants: bool,
 
     /// all the incoming messages comes through here
     msg_recv: PeekableRecv<Result<NumberChunk, ExecutorError>>,
@@ -77,6 +117,8 @@ impl ProgramState {
             is_fresh: true,
             register: NumberChunk::new(0),
             unreceived_messages: Arc::new(AtomicI64::new(0)),
+            constants: HashMap::new(),
+            evaluating_constants: false,
             msg_recv: PeekableRecv::new(rx),
             msg_send: tx,
             reqwest: reqwest::Client::new(),
@@ -160,6 +202,8 @@ impl ProgramState {
             return Ok(());
         }
 
+        self.evaluate_constants(program).await?;
+
         let on_start = StringChunk::new("on_start".to_string());
         let Some(procedure) = program.procedure(&on_start) else {
             return Ok(());
@@ -168,6 +212,44 @@ impl ProgramState {
         self.execute_one(procedure.statement(), program).await?;
 
         Ok(())
+    }
+
+    async fn evaluate_constants(&mut self, program: &Program) -> Result<(), ExecutorError> {
+        self.constants = program
+            .constants
+            .iter()
+            .map(|(name, (line, expr))| {
+                (name.clone(), ConstantSlot::Unevaluated(*line, expr.clone()))
+            })
+            .collect();
+
+        self.evaluating_constants = true;
+        for name in program.constants.keys() {
+            self.constant(name).await?;
+        }
+        self.evaluating_constants = false;
+
+        Ok(())
+    }
+
+    /// value of a constant, evaluating it (and the constants it uses) if it has not been yet
+    #[async_recursion]
+    async fn constant(&mut self, name: &StringChunk) -> Result<ConstantValue, ExecutorError> {
+        let slot = self
+            .constants
+            .get_mut(name)
+            .ok_or(ExecutorError::ConstantNotFound(name.clone()))?;
+        let (line, expr) = match slot {
+            ConstantSlot::Evaluated(value) => return Ok(value.clone()),
+            ConstantSlot::Evaluating => return Err(ExecutorError::CyclicConstant(name.clone())),
+            ConstantSlot::Unevaluated(line, expr) => (*line, expr.clone()),
+        };
+        *slot = ConstantSlot::Evaluating;
+
+        let value = expr.evaluate_constant(self).await.map_err(|e| e.at(line))?;
+        self.constants
+            .insert(name.clone(), ConstantSlot::Evaluated(value.clone()));
+        Ok(value)
     }
 
     async fn on_message(&mut self, program: &Program) -> Result<(), ExecutorError> {
@@ -203,52 +285,59 @@ impl ProgramState {
                 }
             }
 
+            let line = statement.line();
+            let at = move |e: ExecutorError| e.at(line);
+
             match statement.variant() {
                 StatementVariant::Compound(substatements) => {
                     stack.extend(substatements.iter().rev());
                 }
                 StatementVariant::Debug(s) => {
-                    crate::platform::debug(s.evaluate(self).await?.value())
+                    crate::platform::debug(s.evaluate(self).await.map_err(at)?.value())
                 }
                 StatementVariant::Print(s) => {
-                    crate::platform::print(s.evaluate(self).await?.value())
+                    crate::platform::print(s.evaluate(self).await.map_err(at)?.value())
                 }
                 StatementVariant::If(expr, yes, no) => {
-                    if expr.evaluate(self).await? == NumberChunk::new(0) {
+                    if expr.evaluate(self).await.map_err(at)? == NumberChunk::new(0) {
                         stack.push(no);
                     } else {
                         stack.push(yes);
                     }
                 }
                 StatementVariant::Store(expr) => {
-                    self.register = expr.evaluate(self).await?;
+                    self.register = expr.evaluate(self).await.map_err(at)?;
                 }
                 StatementVariant::Send(str_expr) => {
                     let client = self.reqwest.clone();
-                    let s = str_expr.evaluate(self).await?;
+                    let s = str_expr.evaluate(self).await.map_err(at)?;
                     self.unreceived_messages.fetch_add(1, Ordering::Relaxed);
                     let msg_send = self.msg_send.clone();
                     crate::platform::spawn(async move {
-                        match client.get(s.value()).send().await {
+                        // a failed reply is reported at the send, not at the recv that gets it
+                        let reply = match client.get(s.value()).send().await {
                             Ok(ok) if let Err(e) = ok.error_for_status_ref() => {
-                                msg_send.send(Err(ExecutorError::Reqwest(Arc::new(e))))
+                                Err(ExecutorError::Reqwest(Arc::new(e)))
                             }
                             Ok(ok) => match ok.text().await {
                                 Ok(text) => match text.trim().parse::<i64>() {
-                                    Ok(n) => msg_send.send(Ok(NumberChunk::new(n))),
-                                    Err(e) => msg_send.send(Err(ExecutorError::ParseInt(e))),
+                                    Ok(n) => Ok(NumberChunk::new(n)),
+                                    Err(e) => Err(ExecutorError::ParseInt(e)),
                                 },
-                                Err(e) => msg_send.send(Err(ExecutorError::Reqwest(Arc::new(e)))),
+                                Err(e) => Err(ExecutorError::Reqwest(Arc::new(e))),
                             },
-                            Err(e) => msg_send.send(Err(ExecutorError::Reqwest(Arc::new(e)))),
-                        }
-                        .expect("unbounded channel sending failed, this should not happen");
+                            Err(e) => Err(ExecutorError::Reqwest(Arc::new(e))),
+                        };
+                        msg_send
+                            .send(reply.map_err(at))
+                            .expect("unbounded channel sending failed, this should not happen");
                     });
                 }
                 StatementVariant::Invoke(method) => stack.push(
                     program
                         .procedure(method)
-                        .ok_or(ExecutorError::ProcedureNotFound(method.clone()))?
+                        .ok_or(ExecutorError::ProcedureNotFound(method.clone()))
+                        .map_err(at)?
                         .statement(),
                 ),
             }
@@ -265,6 +354,11 @@ impl StringExpr {
         program_state: &mut ProgramState,
     ) -> Result<StringChunk, ExecutorError> {
         Ok(StringChunk::new(match self {
+            // a string constant can go where a string is expected
+            Self::Number(NumberExpr::Constant(name)) => match program_state.constant(name).await? {
+                ConstantValue::Number(n) => n.value().to_string(),
+                ConstantValue::String(s) => return Ok(s),
+            },
             Self::Number(n) => n.evaluate(program_state).await?.value().to_string(),
             Self::String(s) => return Ok(s.clone()),
             Self::Concat(a, b) => {
@@ -273,6 +367,18 @@ impl StringExpr {
                 format!("{}{}", a.value(), b.value())
             }
         }))
+    }
+
+    /// evaluate a constant's definition: a number if it is a number expression, else a string
+    async fn evaluate_constant(
+        &self,
+        program_state: &mut ProgramState,
+    ) -> Result<ConstantValue, ExecutorError> {
+        Ok(match self {
+            Self::Number(NumberExpr::Constant(name)) => program_state.constant(name).await?,
+            Self::Number(n) => ConstantValue::Number(n.evaluate(program_state).await?),
+            _ => ConstantValue::String(self.evaluate(program_state).await?),
+        })
     }
 }
 
@@ -283,6 +389,18 @@ impl NumberExpr {
         program_state: &mut ProgramState,
     ) -> Result<NumberChunk, ExecutorError> {
         Ok(match self {
+            Self::Constant(name) => match program_state.constant(name).await? {
+                ConstantValue::Number(n) => n,
+                ConstantValue::String(_) => {
+                    return Err(ExecutorError::ConstantNotNumber(name.clone()));
+                }
+            },
+            Self::Reg if program_state.evaluating_constants => {
+                return Err(ExecutorError::RegInConstant);
+            }
+            Self::Recv if program_state.evaluating_constants => {
+                return Err(ExecutorError::RecvInConstant);
+            }
             Self::Reg => program_state.register,
             Self::Recv => program_state
                 .recv()
@@ -329,7 +447,20 @@ impl NumberExpr {
                     Self::Lt(..) => (a < b) as i64,
                     Self::Geq(..) => (a >= b) as i64,
                     Self::Leq(..) => (a <= b) as i64,
-                    Self::Mod(..) => (a % b) as i64,
+                    // shifting by a negative amount or 64+ shifts every bit out
+                    Self::ShiftLeft(..) => u32::try_from(b)
+                        .ok()
+                        .and_then(|b| a.checked_shl(b))
+                        .unwrap_or(0),
+                    Self::ShiftRight(..) => u32::try_from(b)
+                        .ok()
+                        .and_then(|b| (a as u64).checked_shr(b))
+                        .unwrap_or(0) as i64,
+                    Self::SignedShiftRight(..) => u32::try_from(b)
+                        .ok()
+                        .and_then(|b| a.checked_shr(b))
+                        .unwrap_or(if a < 0 { -1 } else { 0 }),
+                    Self::Mod(..) => a.checked_rem(b).unwrap_or(0),
                     Self::Add(..) => a.wrapping_add(b),
                     Self::Sub(..) => a.wrapping_sub(b),
                     Self::Mul(..) => a.wrapping_mul(b),

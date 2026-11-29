@@ -45,7 +45,7 @@ impl AstGen {
     }
 
     fn parse_toplevel(&self, i: usize, funcs: &mut HashMap<StringChunk, Procedure>, 
-            consts: &mut HashMap<StringChunk, StringExpr>) -> Result<usize, Error> {
+            consts: &mut HashMap<StringChunk, (u64, StringExpr)>) -> Result<usize, Error> {
         match self.must_consume_ex(i)? {
             (mut i, t, Ident(s)) if s == "const" => {
                 if let Some(Ident(name)) = self.get(i).map(|d| &d.data) {
@@ -56,7 +56,7 @@ impl AstGen {
                     if consts.contains_key(&name_chunk) {
                         return ErrorCat::DuplicateFunction.with(self.get(i).map(|t| t.region).unwrap_or(Region::new(0, 0))).into();
                     }
-                    consts.insert(name_chunk, expr);
+                    consts.insert(name_chunk, (t.lineno as u64, expr));
                     Ok(i)
                 } else {
                     ErrorCat::ExpectedIdent.with(t.region).into()

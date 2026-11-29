@@ -5,10 +5,10 @@ import { diagramLoader } from '../diagram/scripts'
 import { errorMessage } from '../lib/errorMessage'
 import { createDiagramHost, type DiagramHost } from './diagramHost'
 import { loadEngine } from './engines'
-import { EngineUnavailableError, type DebugControls, type RunContext } from './engines/types'
+import { EngineUnavailableError, ProgramError, type DebugControls, type RunContext } from './engines/types'
 import { sameOutput } from './judge'
 import { createRouter, type Fetcher, type LocalServer } from './network'
-import type { Breakpoints, CaseStatus, PageMessage, RunRequest, WorkerEvent } from './protocol'
+import type { Breakpoints, CaseStatus, PageMessage, RunRequest, SourceDiagnostic, WorkerEvent } from './protocol'
 
 // The project is typed against the DOM lib; describe just what we use of the
 // worker global scope.
@@ -102,6 +102,8 @@ async function run(request: RunRequest) {
   instrumentFetch(createRouter(request.network, [diagramServer], scope.fetch.bind(scope)))
 
   const compiled = await engine.compile(request.files)
+  // Runtime errors with a line are added to these as the cases hit them.
+  const diagnostics = [...compiled.diagnostics]
   post({ type: 'diagnostics', diagnostics: compiled.diagnostics })
   if (compiled.error !== undefined || compiled.program === null) {
     post({ type: 'compile-error', message: compiled.error ?? 'Compilation failed' })
@@ -127,6 +129,12 @@ async function run(request: RunRequest) {
       if (e instanceof EngineUnavailableError) throw e
       status = 'error'
       error = errorMessage(e)
+      const found = e instanceof ProgramError ? e.diagnostic : undefined
+      const seen = (d: SourceDiagnostic) => found && d.file === found.file && d.line === found.line && d.message === found.message
+      if (found && !diagnostics.some(seen)) {
+        diagnostics.push(found)
+        post({ type: 'diagnostics', diagnostics: [...diagnostics] })
+      }
     }
     post({
       type: 'case-end',

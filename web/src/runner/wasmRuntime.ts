@@ -12,6 +12,14 @@ export interface ParseError {
   /** `{:?}` of parser::ErrorCat, e.g. `AstError(ExpectedToken(RBrace))`. */
   readonly message: string
 }
+/** An error from running a program. */
+export interface RuntimeError {
+  /** 1-based, or undefined if the error isn't tied to a line. */
+  readonly line: number | undefined
+  /** `{:?}` of executor::ExecutorError, e.g. `ProcedureNotFound(StringChunk("x"))`. */
+  readonly message: string
+  free(): void
+}
 /** One run of one program, which can pause at breakpoints. Lines are 1-based. */
 export interface Session {
   /** Can be called while running. */
@@ -20,7 +28,10 @@ export interface Session {
   resume(): void
   /** Continue from a breakpoint and pause again before the next statement. */
   step(): void
-  /** Resolves when the program ends; rejects with a string if it fails. Call once. */
+  /**
+   * Resolves when the program ends; rejects with a RuntimeError if it fails,
+   * or a string if it can't run. Call once.
+   */
   run(messages: BigInt64Array): Promise<void>
   free(): void
 }
@@ -39,6 +50,7 @@ export interface RuntimeModule {
     onOutput: (stream: 'print' | 'debug', text: string) => void,
   ) => Session
   ParseError: abstract new (...args: never[]) => ParseError
+  RuntimeError: abstract new (...args: never[]) => RuntimeError
 }
 
 /** Thrown when runtime/pkg hasn't been built. */
@@ -77,8 +89,8 @@ const PARSE_ERRORS: Record<string, string> = {
   ExpectedIdent: 'Expected a procedure name after `invoke`',
   UnexpectedEof: 'Unexpected end of file',
   IllegalSmt: 'Expected a statement',
-  IllegalExpr: 'Expected a number, `reg`, `recv` or `(`',
-  DuplicateFunction: 'Procedure defined twice',
+  IllegalExpr: 'Expected a number, constant, `reg`, `recv` or `(`',
+  DuplicateFunction: 'Procedure or constant defined twice',
 }
 const TOKENS: Record<string, string> = { LPar: '(', RPar: ')', LBrace: '{', RBrace: '}', Assign: '=' }
 
@@ -101,6 +113,12 @@ export function describeRuntimeError(debug: string): string {
   const missing = /^ProcedureNotFound\(StringChunk\("(.*)"\)\)$/.exec(debug)
   if (missing) return `No procedure named \`${missing[1]}\``
   if (debug === 'MpscChannelClosed') return 'The message queue was closed'
+  const constant = /^(\w+)\(StringChunk\("(.*)"\)\)$/.exec(debug)
+  if (constant?.[1] === 'ConstantNotFound') return `No constant named \`${constant[2]}\``
+  if (constant?.[1] === 'ConstantNotNumber') return `Constant \`${constant[2]}\` is a string, not a number`
+  if (constant?.[1] === 'CyclicConstant') return `Constant \`${constant[2]}\` is defined in terms of itself`
+  if (debug === 'RegInConstant') return 'A constant can\'t use `reg`: constants are worked out before the program starts'
+  if (debug === 'RecvInConstant') return 'A constant can\'t use `recv`: constants are worked out before the program starts'
   return debug
 }
 

@@ -60,7 +60,8 @@ pub struct StringChunk(String);
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Program {
     procedures: HashMap<StringChunk, Procedure>,
-    pub(crate) constants: HashMap<StringChunk, StringExpr>  // it's pub, fight me
+    /// name -> (line it is defined on, value)
+    pub(crate) constants: HashMap<StringChunk, (u64, StringExpr)>  // it's pub, fight me
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -101,7 +102,7 @@ impl StringChunk {
 }
 
 impl Program {
-    pub fn new(procedures: HashMap<StringChunk, Procedure>, constants: HashMap<StringChunk, StringExpr>) -> Self {
+    pub fn new(procedures: HashMap<StringChunk, Procedure>, constants: HashMap<StringChunk, (u64, StringExpr)>) -> Self {
         Self { procedures, constants }
     }
 

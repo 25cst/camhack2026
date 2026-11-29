@@ -14,7 +14,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::{
     definitions::{NumberChunk, Program, Statement, StatementVariant},
-    executor::{Debugger, ExecutorInstance},
+    executor::{Debugger, ExecutorError, ExecutorInstance},
     parser,
     platform::{self, Stream},
 };
@@ -44,7 +44,38 @@ fn parse(source: &String) -> Result<Program, ParseError> {
     })
 }
 
-/// Runtime errors cross into JS as their `{:?}` string.
+/// An error from running a program. `line` is 1-based, or undefined if the
+/// error isn't tied to a line. `message` is `{:?}` of the `ExecutorError`.
+#[wasm_bindgen]
+pub struct RuntimeError {
+    line: Option<u32>,
+    message: String,
+}
+
+#[wasm_bindgen]
+impl RuntimeError {
+    #[wasm_bindgen(getter)]
+    pub fn line(&self) -> Option<u32> {
+        self.line
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn message(&self) -> String {
+        self.message.clone()
+    }
+}
+
+impl From<ExecutorError> for RuntimeError {
+    fn from(e: ExecutorError) -> Self {
+        let (line, e) = match e {
+            ExecutorError::AtLine(line, e) => (Some(line as u32 + 1), *e),
+            e => (None, e),
+        };
+        RuntimeError { line, message: format!("{e:?}") }
+    }
+}
+
+/// Other failures cross into JS as their `{:?}` string.
 fn to_js(e: impl Debug) -> JsValue {
     JsValue::from_str(&format!("{e:?}"))
 }
@@ -189,7 +220,8 @@ impl Session {
 
     /// Run the program with `messages` already waiting in its queue. Output
     /// goes to `on_output` as it is printed. Resolves when the program ends;
-    /// rejects with a string if it fails. Only call once.
+    /// rejects with a `RuntimeError` if the program fails, or a string if the
+    /// session can't run. Only call once.
     pub fn run(&self, messages: Vec<i64>) -> js_sys::Promise {
         let inner = self.inner.clone();
         wasm_bindgen_futures::future_to_promise(async move {
@@ -221,7 +253,7 @@ impl Session {
             // gone when they reply. Leak it instead: the page kills the worker after a run.
             // TODO: drop it normally once the executor tolerates a closed channel.
             std::mem::forget(instance);
-            result.map_err(to_js)?;
+            result.map_err(|e| JsValue::from(RuntimeError::from(e)))?;
             Ok(JsValue::UNDEFINED)
         })
     }

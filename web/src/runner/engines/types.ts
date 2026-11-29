@@ -50,6 +50,16 @@ export interface Engine {
   runCase(program: unknown, inputs: Record<string, string>, context: RunContext): Promise<string>
 }
 
+/** Thrown by runCase when the program fails; `diagnostic` marks where, if known. */
+export class ProgramError extends Error {
+  name = 'ProgramError'
+  readonly diagnostic?: SourceDiagnostic
+  constructor(message: string, diagnostic?: SourceDiagnostic) {
+    super(message)
+    this.diagnostic = diagnostic
+  }
+}
+
 /** Thrown when the engine can't run anything at all (e.g. wasm not built). */
 export class EngineUnavailableError extends Error {
   name = 'EngineUnavailableError'
