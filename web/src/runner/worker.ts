@@ -2,7 +2,7 @@
 
 import { loadEngine } from './engines'
 import { EngineUnavailableError } from './engines/types'
-import { fakeResponse, isFake, type NetworkSettings } from './network'
+import { fakeResponse, usesFakeNetwork, type NetworkSettings } from './network'
 import type { CaseStatus, RunRequest, WorkerEvent } from './protocol'
 
 // The project is typed against the DOM lib; describe just what we use of the
@@ -21,14 +21,27 @@ const post = (event: WorkerEvent) => scope.postMessage(event)
 /** Index of the test case currently running, for tagging network requests. */
 let currentCase = -1
 
+type Fetcher = (request: Request) => Promise<Response>
+
+/**
+ * Where a request goes: the engine's own `fakeFetch` if it has one, else the
+ * fake or real network as the settings (and the URL's scheme) say.
+ */
+async function route(request: Request, network: NetworkSettings, realFetch: Fetcher, engineFetch?: Fetcher) {
+  if (engineFetch) return engineFetch(request)
+  const url = new URL(request.url)
+  const response = await (usesFakeNetwork(url, network) ? fakeResponse(url, network) : realFetch(request))
+  // Responses made in JS have an empty url, which reqwest refuses to parse.
+  if (!response.url) Object.defineProperty(response, 'url', { value: request.url })
+  return response
+}
+
 /**
  * Wrap the worker's global fetch so every request the program makes (SEND →
- * reqwest → fetch) is reported to the network log, and route it to the fake
- * network when the settings (or the URL's scheme) say so. An engine's own
- * `fakeFetch` takes precedence over both.
+ * reqwest → fetch) is routed (see `route`) and reported to the network log.
  */
-function instrumentFetch(network: NetworkSettings, engineFetch?: (request: Request) => Promise<Response>) {
-  const realFetch = scope.fetch.bind(scope)
+function instrumentFetch(network: NetworkSettings, engineFetch?: Fetcher) {
+  const realFetch: Fetcher = scope.fetch.bind(scope)
   let nextId = 1
   scope.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init)
@@ -36,14 +49,7 @@ function instrumentFetch(network: NetworkSettings, engineFetch?: (request: Reque
     post({ type: 'request', case: currentCase, id, method: request.method, url: request.url })
     const started = performance.now()
     try {
-      const url = new URL(request.url)
-      const response = await (engineFetch
-        ? engineFetch(request)
-        : isFake(url, network)
-          ? fakeResponse(url, network)
-          : realFetch(request))
-      // Responses made in JS have an empty url, which reqwest refuses to parse.
-      if (!response.url) Object.defineProperty(response, 'url', { value: request.url })
+      const response = await route(request, network, realFetch, engineFetch)
       let body = await response.clone().text()
       if (body.length > MAX_BODY_CHARS) body = body.slice(0, MAX_BODY_CHARS) + '\n… (truncated)'
       post({ type: 'response', id, status: response.status, body, durationMs: performance.now() - started })
@@ -55,7 +61,10 @@ function instrumentFetch(network: NetworkSettings, engineFetch?: (request: Reque
   }
 }
 
-/** Compare as JSON when both sides parse (so `[1, 2]` == `[1,2]`), else as trimmed text. */
+/**
+ * Compare as JSON when both sides parse (so `[1, 2]` == `[1,2]`), else as
+ * trimmed text with normalised line endings.
+ */
 function sameOutput(output: string, expected: string): boolean {
   try {
     return JSON.stringify(JSON.parse(output)) === JSON.stringify(JSON.parse(expected))

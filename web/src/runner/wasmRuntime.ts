@@ -45,8 +45,11 @@ export function loadRuntime(): Promise<RuntimeModule> {
   return loaded
 }
 
-// Readable text for the parser's error categories.
-const MESSAGES: Record<string, string> = {
+// ---------------------------------------------------------------- errors
+// The runtime reports errors as `{:?}` of its Rust error types. These turn the
+// common ones into readable text and fall back to the raw string.
+
+const PARSE_ERRORS: Record<string, string> = {
   InvalidToken: 'Invalid character',
   NonTermString: 'Unterminated string',
   InvalidInt: 'Number out of range',
@@ -59,11 +62,26 @@ const MESSAGES: Record<string, string> = {
 }
 const TOKENS: Record<string, string> = { LPar: '(', RPar: ')', LBrace: '{', RBrace: '}', Assign: '=' }
 
-function describe(debug: string): string {
+/** `{:?}` of parser::ErrorCat, e.g. `AstError(ExpectedToken(RBrace))`. */
+function describeParseError(debug: string): string {
   const inner = debug.replace(/^\w+Error\((.*)\)$/, '$1')
   const expected = /^ExpectedToken\((\w+)\)$/.exec(inner)
   if (expected) return `Expected \`${TOKENS[expected[1]] ?? expected[1]}\``
-  return MESSAGES[inner] ?? inner
+  return PARSE_ERRORS[inner] ?? inner
+}
+
+/** `{:?}` of executor::ExecutorError. */
+export function describeRuntimeError(debug: string): string {
+  if (debug.startsWith('Reqwest(')) {
+    const status = /kind: Status\((\d+)/.exec(debug)?.[1]
+    const cause = status ? `HTTP ${status}` : /JsValue\((\w*Error: [^\\\n)]*)/.exec(debug)?.[1]
+    return `A request failed${cause ? `: ${cause}` : ''} (see the Network tab)`
+  }
+  if (debug.startsWith('ParseInt(')) return 'A reply was not a 64-bit integer'
+  const missing = /^ProcedureNotFound\(StringChunk\("(.*)"\)\)$/.exec(debug)
+  if (missing) return `No procedure named \`${missing[1]}\``
+  if (debug === 'MpscChannelClosed') return 'The message queue was closed'
+  return debug
 }
 
 /** Code-point offset → 1-based line and UTF-16 column, which the editor uses. */
@@ -88,7 +106,7 @@ export function toDiagnostic(source: string, e: ParseError): SourceDiagnostic {
   const end = position(source, Math.max(e.end, e.start + 1))
   return {
     severity: 'error',
-    message: describe(e.message),
+    message: describeParseError(e.message),
     line: start.line,
     column: start.column,
     endLine: end.line,

@@ -140,13 +140,21 @@ function reducer(state: RunState, action: Action): RunState {
   }
 }
 
+export interface RunInput {
+  source: string
+  cases: RunCase[]
+  /** Per test case. */
+  timeLimitMs: number
+  network: NetworkSettings
+}
+
 export function useRunner(engine: EngineName) {
   const [state, dispatch] = useReducer(reducer, initialState)
   const handle = useRef<RunHandle | null>(null)
   const nextRunId = useRef(1)
 
   const run = useCallback(
-    (source: string, cases: RunCase[], timeLimitMs: number, network: NetworkSettings) => {
+    ({ source, cases, timeLimitMs, network }: RunInput) => {
       handle.current?.cancel()
       const runId = nextRunId.current++
       const started = performance.now()

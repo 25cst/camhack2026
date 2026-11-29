@@ -111,7 +111,7 @@ function complete(ctx: CompletionContext): CompletionResult | null {
     options = [
       ...def.statements.map((w) => toCompletion(w, 'keyword', 2)),
       ...def.control.map((w) => toCompletion(w, 'keyword', 1)),
-      snippetCompletion('reg = ${}', { label: 'reg', detail: 'assign', type: 'keyword', boost: 2 }),
+      ...def.assignments.map((w) => toCompletion(w, 'keyword', 2)),
       ...def.specialProcedures.filter((w) => !defined.has(w.label)).map((w) => toCompletion(w, 'function')),
     ]
   } else {

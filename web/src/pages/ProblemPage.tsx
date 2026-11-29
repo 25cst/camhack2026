@@ -139,12 +139,12 @@ function Workspace({ problem }: { problem: Problem }) {
 
   const onRun = () => {
     if (run.status === 'running') return
-    startRun(
-      code.current,
-      cases.map((inputs) => ({ inputs, expected: expectedFor(inputs) })),
-      problem.timeLimitMs,
-      loadNetworkSettings(),
-    )
+    startRun({
+      source: code.current,
+      cases: cases.map((inputs) => ({ inputs, expected: expectedFor(inputs) })),
+      timeLimitMs: problem.timeLimitMs,
+      network: loadNetworkSettings(),
+    })
     setConsoleTab('result')
     if (isMobile) setMobilePane('console')
   }

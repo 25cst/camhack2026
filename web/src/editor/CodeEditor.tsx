@@ -91,7 +91,7 @@ export function CodeEditor({ initialValue, diagnostics, onChange, onDiagnostics,
         { key: "Mod-'", run: () => (callbacks.current.onRun(), true) },
       ]),
     )
-    let counts = '0,0'
+    let lastCounts: [number, number] = [0, 0]
     const v = new EditorView({
       parent: parent.current!,
       state: EditorState.create({
@@ -129,10 +129,10 @@ export function CodeEditor({ initialValue, diagnostics, onChange, onDiagnostics,
           EditorView.contentAttributes.of({ autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) callbacks.current.onChange(update.state.doc.toString())
-            const [errors, warnings] = countDiagnostics(update.state)
-            if (`${errors},${warnings}` !== counts) {
-              counts = `${errors},${warnings}`
-              callbacks.current.onDiagnostics(errors, warnings)
+            const counts = countDiagnostics(update.state)
+            if (counts[0] !== lastCounts[0] || counts[1] !== lastCounts[1]) {
+              lastCounts = counts
+              callbacks.current.onDiagnostics(...counts)
             }
             if (update.docChanged || update.selectionSet) {
               const head = update.state.selection.main.head

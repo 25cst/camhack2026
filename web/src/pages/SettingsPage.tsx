@@ -32,11 +32,11 @@ const modes: { id: NetworkSettings['mode']; label: string; description: ReactNod
 
 export function SettingsPage() {
   const [settings, setSettings] = useState(loadNetworkSettings)
-  const update = (patch: Partial<NetworkSettings>) => {
-    const next = { ...settings, ...patch }
+  const apply = (next: NetworkSettings) => {
     setSettings(next)
     saveNetworkSettings(next)
   }
+  const update = (patch: Partial<NetworkSettings>) => apply({ ...settings, ...patch })
 
   return (
     <div className="min-h-full bg-layer-1">
@@ -95,10 +95,7 @@ export function SettingsPage() {
 
           <button
             type="button"
-            onClick={() => {
-              setSettings(defaultNetworkSettings)
-              saveNetworkSettings(defaultNetworkSettings)
-            }}
+            onClick={() => apply(defaultNetworkSettings)}
             className="mt-5 h-8 rounded-[5px] bg-fill-2 px-3 text-sm text-label-2 hover:bg-fill-3 hover:text-label-1"
           >
             Reset to defaults

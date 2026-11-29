@@ -20,6 +20,11 @@ export interface LanguageDefinition {
   lineComment: string
   /** Statement keywords. Suggested at the start of a statement. */
   statements: Word[]
+  /**
+   * Statements that start with a builtin, like `reg = …`. Suggested at the
+   * start of a statement, but highlighted as the builtin.
+   */
+  assignments: Word[]
   /** Control-flow keywords, highlighted differently from statements. */
   control: Word[]
   /** Built-in values usable inside expressions. */
@@ -50,6 +55,8 @@ export const language: LanguageDefinition = {
     },
     { label: 'invoke', detail: 'statement', info: 'invoke <procedure>\n\nRun another procedure.' },
   ],
+
+  assignments: [{ label: 'reg', detail: 'assign', info: 'reg = <number>\n\nWrite the register.', snippet: 'reg = ${}' }],
 
   control: [
     {

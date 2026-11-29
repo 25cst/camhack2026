@@ -1,4 +1,4 @@
-import { checkSource, loadRuntime, RuntimeMissingError } from '../wasmRuntime'
+import { checkSource, describeRuntimeError, loadRuntime, RuntimeMissingError } from '../wasmRuntime'
 import { EngineUnavailableError, type Engine } from './types'
 
 // The real engine: the Rust runtime (../../../../runtime) compiled to wasm.
@@ -47,6 +47,12 @@ export const wasmEngine: Engine = {
   async runCase(program, inputs) {
     const rt = await runtime()
     const messages = parseMessages(inputs.messages ?? Object.values(inputs)[0] ?? '[]')
-    return await rt.run(program as string, messages)
+    try {
+      return await rt.run(program as string, messages)
+    } catch (e) {
+      // Runtime errors arrive as strings; anything else (e.g. a wasm trap) is unexpected.
+      if (typeof e === 'string') throw new Error(describeRuntimeError(e))
+      throw e
+    }
   },
 }
