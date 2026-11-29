@@ -1,6 +1,7 @@
-// Where a program's SEND requests go. Chosen on the Settings page and passed to
-// the runner worker with every run.
+// Where a program's `send` requests go. The settings are chosen on the Settings
+// page and passed to the runner worker with every run.
 
+import { sleep } from '../lib/sleep'
 import { keys, load, save } from '../lib/storage'
 
 export interface NetworkSettings {
@@ -25,18 +26,42 @@ export function saveNetworkSettings(settings: NetworkSettings) {
   save(keys.networkSettings, settings)
 }
 
-export function usesFakeNetwork(url: URL, settings: NetworkSettings): boolean {
-  return settings.mode === 'fake' || (url.protocol !== 'http:' && url.protocol !== 'https:')
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+export type Fetcher = (request: Request) => Promise<Response>
 
 /**
- * The fake network: every URL replies with its `n` query parameter, or 0.
- * TODO: dispatch on `url.protocol` / `url.host` here to add smarter fake
- * servers (e.g. a simulated `node://` network).
+ * Something in the runner that answers requests itself, whatever the
+ * settings, e.g. the problem's diagram at http://diagram/. Returns null for
+ * requests that aren't its own.
+ *
+ * TODO: a simulated `node://` network, so nodes can message each other, would
+ * be another one of these.
  */
-export async function fakeResponse(url: URL, settings: NetworkSettings): Promise<Response> {
+export type LocalServer = (request: Request, url: URL) => Response | Promise<Response> | null
+
+const usesFakeNetwork = (url: URL, settings: NetworkSettings) =>
+  settings.mode === 'fake' || (url.protocol !== 'http:' && url.protocol !== 'https:')
+
+/** The fake network: every URL replies with its `n` query parameter, or 0. */
+async function fakeResponse(url: URL, settings: NetworkSettings): Promise<Response> {
   await sleep(Math.random() * settings.fakeMaxLatencyMs)
   return new Response(url.searchParams.get('n') ?? '0', { headers: { 'content-type': 'text/plain' } })
+}
+
+/**
+ * Where each request goes: the first local server that claims it, else the
+ * fake or real network as the settings (and the URL's scheme) say.
+ */
+export function createRouter(settings: NetworkSettings, servers: LocalServer[], realFetch: Fetcher): Fetcher {
+  return async (request) => {
+    const url = new URL(request.url)
+    let response: Response | null = null
+    for (const server of servers) {
+      response = await server(request, url)
+      if (response) break
+    }
+    response ??= await (usesFakeNetwork(url, settings) ? fakeResponse(url, settings) : realFetch(request))
+    // Responses made in JS have an empty url, which reqwest refuses to parse.
+    if (!response.url) Object.defineProperty(response, 'url', { value: request.url })
+    return response
+  }
 }

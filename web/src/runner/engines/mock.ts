@@ -1,3 +1,4 @@
+import { sleep } from '../../lib/sleep'
 import type { SourceDiagnostic, SourceFile } from '../protocol'
 import type { Engine } from './types'
 
@@ -13,7 +14,6 @@ import type { Engine } from './types'
 //   LOOP          infinite loop (time limit exceeded; the page kills the worker)
 //   send "<url>"  a literal URL is requested, file by file (Network and Diagram
 //                 tabs), going wherever the network settings say
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 function findWord(files: SourceFile[], word: string, severity: SourceDiagnostic['severity'], message: string) {
   const out: SourceDiagnostic[] = []

@@ -11,7 +11,7 @@ export type EngineName = 'wasm' | 'mock'
 
 /** One editor tab. The program is made of all of them. */
 export interface SourceFile {
-  /** Path relative to the problem's starter/ folder, e.g. `main.txt`. */
+  /** Path relative to the problem's starter/ folder, e.g. `node-0.echo`. */
   name: string
   content: string
 }

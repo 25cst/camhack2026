@@ -6,7 +6,8 @@ import { errorMessage } from '../lib/errorMessage'
 import { createDiagramHost, type DiagramHost } from './diagramHost'
 import { loadEngine } from './engines'
 import { EngineUnavailableError } from './engines/types'
-import { fakeResponse, usesFakeNetwork, type NetworkSettings } from './network'
+import { sameOutput } from './judge'
+import { createRouter, type Fetcher, type LocalServer } from './network'
 import type { CaseStatus, RunRequest, WorkerEvent } from './protocol'
 
 // The project is typed against the DOM lib; describe just what we use of the
@@ -28,28 +29,16 @@ let currentCase = -1
 let currentNode: string | null = null
 let diagram: DiagramHost = createDiagramHost(null, post)
 
-type Fetcher = (request: Request) => Promise<Response>
+/** Requests to http://diagram/ go to the problem's diagram script. */
+const diagramServer: LocalServer = (request, url) =>
+  url.host === DIAGRAM_HOST ? diagram.answer(request, currentNode) : null
 
 /**
- * Where a request goes: http://diagram/ to the problem's diagram script, else
- * the fake or real network as the settings (and the URL's scheme) say.
+ * Replace the worker's global fetch, which the program's requests go through
+ * (`send` → reqwest → fetch), so each one is answered by `route` and reported
+ * to the network log.
  */
-async function route(request: Request, network: NetworkSettings, realFetch: Fetcher) {
-  const url = new URL(request.url)
-  let response: Response
-  if (url.host === DIAGRAM_HOST) response = diagram.answer(request, currentNode)
-  else response = await (usesFakeNetwork(url, network) ? fakeResponse(url, network) : realFetch(request))
-  // Responses made in JS have an empty url, which reqwest refuses to parse.
-  if (!response.url) Object.defineProperty(response, 'url', { value: request.url })
-  return response
-}
-
-/**
- * Wrap the worker's global fetch so every request the program makes (SEND →
- * reqwest → fetch) is routed (see `route`) and reported to the network log.
- */
-function instrumentFetch(network: NetworkSettings) {
-  const realFetch: Fetcher = scope.fetch.bind(scope)
+function instrumentFetch(route: Fetcher) {
   let nextId = 1
   scope.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init)
@@ -57,7 +46,7 @@ function instrumentFetch(network: NetworkSettings) {
     post({ type: 'request', case: currentCase, id, method: request.method, url: request.url })
     const started = performance.now()
     try {
-      const response = await route(request, network, realFetch)
+      const response = await route(request)
       let body = await response.clone().text()
       if (body.length > MAX_BODY_CHARS) body = body.slice(0, MAX_BODY_CHARS) + '\n… (truncated)'
       post({ type: 'response', id, status: response.status, body, durationMs: performance.now() - started })
@@ -69,24 +58,12 @@ function instrumentFetch(network: NetworkSettings) {
   }
 }
 
-/** Printed output, ignoring trailing spaces on each line and blank lines at either end. */
-const normalise = (text: string) =>
-  text
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .map((line) => line.trimEnd())
-    .join('\n')
-    .trim()
-
-/** The program's printed output against the expected output, line by line. */
-const sameOutput = (output: string, expected: string) => normalise(output) === normalise(expected)
-
 async function run(request: RunRequest) {
   const engine = await loadEngine(request.engine)
   const loadDiagram = diagramLoader(request.problem)
   diagram = createDiagramHost(loadDiagram ? await loadDiagram() : null, post)
   await engine.init?.()
-  instrumentFetch(request.network)
+  instrumentFetch(createRouter(request.network, [diagramServer], scope.fetch.bind(scope)))
 
   const compiled = await engine.compile(request.files)
   post({ type: 'diagnostics', diagnostics: compiled.diagnostics })

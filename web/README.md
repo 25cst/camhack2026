@@ -38,9 +38,10 @@ src/
   runner/
     protocol.ts           page ⇄ worker messages
     runner.ts             fresh worker per run, per-case time limit, cancel
-    worker.ts             compile → run each case → judge; routes and logs fetch()
+    worker.ts             compile → run each case → judge; logs fetch() for the Network tab
+    judge.ts              compares printed output with the expected output
+    network.ts            network settings; routes requests to local servers, the fake or real network
     diagramHost.ts        answers http://diagram/ requests with the problem's script
-    network.ts            network settings + the fake network
     wasmRuntime.ts        loads ../runtime/pkg, turns parse errors into diagnostics
     engines/wasm.ts       the real runtime
     engines/mock.ts       fake engine for UI work

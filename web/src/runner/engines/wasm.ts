@@ -8,6 +8,10 @@ import { EngineUnavailableError, type Engine } from './types'
 // file-name order gets the case's `messages` on its queue and runs; the output
 // is everything the nodes printed, one line per `print`.
 //
+// Nodes run one after another, so they can't message each other yet; that
+// needs them running concurrently, plus a LocalServer (see ../network.ts) to
+// carry the messages.
+//
 // SEND inside the runtime goes through reqwest → the worker's global `fetch`,
 // which worker.ts wraps for the network log, the diagram and the fake network.
 
