@@ -4,6 +4,7 @@
 import type { DiagramScript } from '../diagram/api'
 import { diagramLoader } from '../diagram/scripts'
 import { splitExtension } from '../lib/fileNames'
+import { checkLoader } from '../runner/check'
 import type { SourceFile } from '../runner/protocol'
 
 export type { SourceFile }
@@ -12,7 +13,8 @@ export type Difficulty = 'Easy' | 'Medium' | 'Hard'
 
 export interface TestCase {
   inputs: Record<string, string>
-  expected: string
+  /** The lines it should print, one per `print`. */
+  expected: string[]
 }
 
 export interface ProblemTests {
@@ -35,6 +37,8 @@ export interface Problem {
   extension: string
   /** Loads problems/<slug>/diagram.{ts,js}, if the problem has one. */
   diagram: (() => Promise<DiagramScript>) | null
+  /** Has problems/<slug>/check.{ts,js}, which passes other outputs too. */
+  hasCheck: boolean
   tests: ProblemTests
 }
 
@@ -114,6 +118,7 @@ function load(): Problem[] {
       files,
       extension: splitExtension(files[0].name)[1] || '.echo',
       diagram: diagramLoader(slug),
+      hasCheck: checkLoader(slug) !== null,
       tests: tests[`${dir}/tests.json`] ?? { params: [], cases: [] },
     }
   })

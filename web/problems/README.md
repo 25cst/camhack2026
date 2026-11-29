@@ -11,6 +11,7 @@ problems/<slug>/
   tests.json       optional: sample test cases shown in the "Testcase" tab
   starter/         optional: initial code, one editor tab per file
     node-0.echo
+  check.ts         optional: passes outputs other than `expected` (also check.js)
   diagram.ts       optional: draws the files as a diagram (also diagram.js)
 ```
 
@@ -45,7 +46,7 @@ Follow the LeetCode conventions so it renders the same way:
 {
   "params": ["messages"],
   "cases": [
-    { "inputs": { "messages": "[1,2,3]" }, "expected": "1\n2\n3" }
+    { "inputs": { "messages": "[1,2,3]" }, "expected": ["1", "2", "3"] }
   ]
 }
 ```
@@ -53,14 +54,37 @@ Follow the LeetCode conventions so it renders the same way:
 `params` are the labelled input boxes in the Testcase tab (`messages =`).
 `messages` is a JSON array of integers, put on each node's message queue
 before its `on_start` runs. A program's output is what it `print`s, one line
-per `print`, and is compared to `expected` line by line (trailing spaces and
-blank lines at either end don't matter). Output goes through `print` rather
-than `send` because replies to `send` can arrive in any order. The problem's
-own cases always come first in the Testcase tab and can't be removed; players
-can add their own after them.
+per `print`, and is compared to `expected`, the lines it should print
+(trailing spaces and blank lines at either end don't matter). A problem
+with a `check.ts` also passes any output its check accepts (see below).
+Output goes through `print` rather than `send` because replies to `send` can
+arrive in any order. The problem's own cases always come first in the
+Testcase tab and can't be removed; players can add their own after them.
 
 > `print` isn't in the runtime yet, so the editorial solutions don't parse and
 > every case fails until it is.
+
+## check.ts
+
+For problems with more than one right answer, e.g. lines from several nodes
+that can come in any order. A problem case passes if its output is
+`expected`, or else if the default export returns true. It gets the printed
+lines (trimmed like `expected`; no output is `[]`) and the case's inputs, as
+the strings in tests.json. Throwing fails the case and shows the error.
+`expected` is still needed: it's the answer shown in the Testcase tab.
+Players' own cases have no verdict, so the check isn't run for them.
+
+```ts
+import type { Check } from '../../src/runner/check'
+
+// Any order of the expected lines.
+const check: Check = (output, { messages }) => {
+  const [a, b] = JSON.parse(messages) as number[]
+  return [...output].sort().join() === [a & b, a ^ b].sort().join()
+}
+
+export default check
+```
 
 ## starter/
 

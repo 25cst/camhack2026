@@ -3,10 +3,11 @@
 import { DIAGRAM_HOST } from '../diagram/api'
 import { diagramLoader } from '../diagram/scripts'
 import { errorMessage } from '../lib/errorMessage'
+import { checkLoader } from './check'
 import { createDiagramHost, type DiagramHost } from './diagramHost'
 import { loadEngine } from './engines'
 import { EngineUnavailableError, ProgramError, type DebugControls, type RunContext } from './engines/types'
-import { sameOutput } from './judge'
+import { judge } from './judge'
 import { createRouter, jitter, NODE_HEADER, textResponse, type Fetcher, type LocalServer } from './network'
 import type { Breakpoints, CaseStatus, PageMessage, RunRequest, SourceDiagnostic, WorkerEvent } from './protocol'
 
@@ -148,6 +149,8 @@ async function run(request: RunRequest) {
   const engine = await loadEngine(request.engine)
   const loadDiagram = diagramLoader(request.problem)
   diagram = createDiagramHost(loadDiagram ? await loadDiagram() : null, post)
+  const loadCheck = checkLoader(request.problem)
+  const check = loadCheck ? await loadCheck() : null
   await engine.init?.()
   instrumentFetch(createRouter(request.network, [diagramServer, nodeServer], scope.fetch.bind(scope)))
 
@@ -176,7 +179,11 @@ async function run(request: RunRequest) {
     try {
       output = await engine.runCase(compiled.program, testCase.inputs, context)
       if (testCase.expected === null) status = 'finished'
-      else status = sameOutput(output, testCase.expected) ? 'passed' : 'failed'
+      else {
+        const verdict = judge(output, testCase.expected, check, testCase.inputs)
+        status = verdict.passed ? 'passed' : 'failed'
+        error = verdict.error
+      }
     } catch (e) {
       if (e instanceof EngineUnavailableError) throw e
       status = 'error'
