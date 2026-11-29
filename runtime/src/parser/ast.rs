@@ -183,7 +183,7 @@ impl AstGen {
             i = i2;
             unaries.push(td);
         }
-        let (i, mut expr) = self.parse_expr_grouping_or_literal(i)?;
+        let (i, mut expr) = self.parse_expr_grouping_or_atom(i)?;
         // Now apply the unaries to the inner expr in last-first order (no more parsing)
         for u in unaries {
             let zero = NumberExpr::Literal(NumberChunk::new(0));
@@ -195,7 +195,7 @@ impl AstGen {
         }
         Ok((i, expr))
     }
-    fn parse_expr_grouping_or_literal(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
+    fn parse_expr_grouping_or_atom(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
         match self.must_consume_ex(i)? {
             (i, _t, LPar) => {
                 let (i, ex) = self.parse_number_expr(i)?;
@@ -203,6 +203,8 @@ impl AstGen {
                 Ok((i, ex))
             }
             (i, _t, Number(n)) => Ok((i, NumberExpr::Literal(NumberChunk::new(*n)))),
+            (i, _, Ident(s)) if s == "reg" => Ok((i, NumberExpr::Reg)),
+            (i, _, Ident(s)) if s == "recv" => Ok((i, NumberExpr::Recv)),
             (_, t, _) => ErrorCat::IllegalExpr.with(t.region).into(),
         }
     }
