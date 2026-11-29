@@ -1,9 +1,19 @@
 import { useState, type ReactNode } from 'react'
-import { CloseIcon, PlayIcon, PlusIcon, ResetIcon, Spinner, StopIcon, SyncIcon } from '../components/icons'
+import {
+  CloseIcon,
+  IncomingIcon,
+  OutgoingIcon,
+  PlayIcon,
+  PlusIcon,
+  ResetIcon,
+  Spinner,
+  StopIcon,
+  SyncIcon,
+} from '../components/icons'
 import { plural } from '../lib/plural'
 import type { Problem } from '../problems'
 import type { CaseStatus } from '../runner/protocol'
-import type { NetworkEntry, RunState, Verdict } from '../runner/useRunner'
+import type { NetworkEntry, OutgoingEntry, RunState, Verdict } from '../runner/useRunner'
 import { caseRun, type CaseInputs, type CaseRun } from './caseRun'
 import { DiagramView } from './DiagramView'
 import type { TestCases } from './useTestCases'
@@ -431,36 +441,76 @@ function TestcaseView({
 
 // ------------------------------------------------------------------- Network
 
-function StatusBadge({ entry }: { entry: NetworkEntry }) {
+function StatusBadge({ entry }: { entry: OutgoingEntry }) {
   if (entry.status === undefined) return <Spinner className="size-3.5 text-label-3" />
   if (entry.status === null) return <span className="text-red-s">failed</span>
   const color = entry.status < 300 ? 'text-green-s' : entry.status < 400 ? 'text-blue-s' : 'text-red-s'
   return <span className={color}>{entry.status}</span>
 }
 
-/** Requests the selected case made with SEND. */
+const rowClass = 'flex h-9 w-full items-center gap-3 rounded-lg px-3 text-left'
+
+function DirectionIcon({ direction }: { direction: NetworkEntry['direction'] }) {
+  return direction === 'in' ? (
+    <IncomingIcon className="size-4 shrink-0 text-easy" aria-label="Incoming" aria-hidden={false} role="img" />
+  ) : (
+    <OutgoingIcon className="size-4 shrink-0 text-blue-s" aria-label="Outgoing" aria-hidden={false} role="img" />
+  )
+}
+
+/** Messages the test case delivered (in), and requests the program made with SEND (out). */
 function NetworkView({ requests, run }: { requests: NetworkEntry[]; run: CaseRun | null }) {
   const [open, setOpen] = useState<number | null>(null)
 
-  if (!run) return <Empty>Requests your program makes with SEND will appear here when you run this case.</Empty>
-  if (requests.length === 0) {
-    return <Empty>{run.running || !run.result ? 'No requests yet…' : 'This case made no requests.'}</Empty>
+  if (!run) {
+    return (
+      <Empty>
+        The test case's messages, and requests your program makes with SEND, will appear here when you run this case.
+      </Empty>
+    )
   }
+  if (requests.length === 0) {
+    return <Empty>{run.running || !run.result ? 'Nothing yet…' : 'This case had no messages or requests.'}</Empty>
+  }
+
+  const incoming = requests.filter((r) => r.direction === 'in').length
+  const outgoing = requests.length - incoming
+  const summary = [
+    incoming > 0 && `${plural(incoming, 'message')} in`,
+    outgoing > 0 && `${plural(outgoing, 'request')} out`,
+  ].filter(Boolean)
 
   return (
     <div className="h-full overflow-y-auto px-5 py-4">
-      <div className="mb-2 text-xs text-label-3">{plural(requests.length, 'request')}</div>
+      <div className="mb-2 text-xs text-label-3">{summary.join(', ')}</div>
       <div className="font-mono text-[13px]">
         {requests.map((entry, i) => {
+          const stripe = i % 2 === 0 ? 'bg-fill-1' : ''
+          if (entry.direction === 'in') {
+            return (
+              <div key={entry.id} className={`${rowClass} ${stripe}`}>
+                <DirectionIcon direction="in" />
+                <span className="w-11 shrink-0" />
+                <span className="w-8 shrink-0 text-label-3">MSG</span>
+                <span className="min-w-0 flex-1 truncate text-label-1" title={entry.value}>
+                  {entry.value}
+                </span>
+                <span className="shrink-0 truncate text-label-3">
+                  {entry.from ?? 'input'} → {entry.to}
+                </span>
+              </div>
+            )
+          }
           const expanded = open === entry.id
           return (
-            <div key={entry.id} className={`rounded-lg ${i % 2 === 0 ? 'bg-fill-1' : ''}`}>
+            <div key={entry.id} className={`rounded-lg ${stripe}`}>
               <button
                 type="button"
                 onClick={() => setOpen(expanded ? null : entry.id)}
                 aria-expanded={expanded}
-                className="flex h-9 w-full items-center gap-3 rounded-lg px-3 text-left hover:bg-fill-3"
+                className={`${rowClass} hover:bg-fill-3`}
               >
+                <DirectionIcon direction="out" />
                 <span className="flex w-11 shrink-0 items-center">
                   <StatusBadge entry={entry} />
                 </span>

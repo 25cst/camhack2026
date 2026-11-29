@@ -27,6 +27,14 @@ export interface RunContext {
   attach(file: string, controls: DebugControls | null): void
   /** Paused before running `line` (1-based) of `file`, or running again (null). */
   paused(file: string, line: number | null): void
+  /** A message from the test case was put on `file`'s queue, for the network log. */
+  incoming(file: string, value: string): void
+  /**
+   * While the case runs, `node://<name>/<value>` requests go to `deliver`,
+   * which puts `value` on that node's queue and returns its file, or null if
+   * there's no such node. Null when the case ends.
+   */
+  serveNodes(deliver: ((name: string, value: bigint) => string | null) | null): void
   /** A line the program printed. Only `print` lines count as output. */
   output(stream: 'print' | 'debug', text: string): void
 }
