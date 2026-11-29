@@ -69,8 +69,7 @@ on_message {
 ```
 
 Comparisons evaluate to `1` or `0`, so the right-hand side of the last test is
-the code of the opener the closer needs. `&` binds more loosely than `==`, so
-`reg & 3` needs its parentheses.
+the code of the opener the closer needs.
 
 ### Complexity Analysis
 
