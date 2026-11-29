@@ -129,6 +129,13 @@ impl AstGen {
                     Statement::new(t.lineno as u64 /* ffs */, StatementVariant::Send(expr)),
                 ))
             }
+            Ident(s) if s == "print" => {
+                let (i, expr) = self.parse_number_expr(i)?;
+                Ok((
+                    i,
+                    Statement::new(t.lineno as u64 /* ffs */, StatementVariant::Print(expr)),
+                ))
+            }
             Ident(s) if s == "invoke" => {
                 let (i2, ident) = self.must_consume(i)?;
                 if let Ident(name) = &ident.data {
