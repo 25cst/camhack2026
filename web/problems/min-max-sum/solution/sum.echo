@@ -1,0 +1,7 @@
+# reg: the running sum. max's turn signal is -2^62, far below any sum.
+on_message {
+    reg = reg + recv
+    if reg < 0 {
+        print reg + 0x4000000000000000
+    }
+}

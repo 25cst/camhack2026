@@ -19,8 +19,12 @@ const lines = (output: string) => {
   return text === '' ? [] : text.split('\n')
 }
 
+const TAG = /^\[([^\]]*)\] ?/
+
 /** `[a] 7` → `a`, the node that printed it; untagged lines (one file) → ''. */
-const nodeOf = (line: string) => /^\[([^\]]*)\]/.exec(line)?.[1] ?? ''
+const nodeOf = (line: string) => TAG.exec(line)?.[1] ?? ''
+const untag = (line: string) => line.replace(TAG, '')
+const isTagged = (line: string) => TAG.test(line)
 
 /**
  * Each node's lines in the order it printed them, nodes in name order. Nodes
@@ -33,9 +37,19 @@ const byNode = (lines: string[]) =>
     .map(([, line]) => line)
     .join('\n')
 
-/** The program's printed output against the expected lines. */
-export const sameOutput = (output: string, expected: string[]) =>
-  byNode(lines(output)) === byNode(lines(expected.join('\n')))
+/**
+ * The program's printed output against the expected lines. Expected lines
+ * without tags only care about the order things were printed in, whoever
+ * printed them. Tagged ones are compared node by node; one file prints
+ * untagged lines, which match a problem whose output all comes from one node.
+ */
+export function sameOutput(output: string, expected: string[]) {
+  const got = lines(output)
+  const want = lines(expected.join('\n'))
+  if (!want.some(isTagged)) return got.map(untag).join('\n') === want.join('\n')
+  if (!got.some(isTagged) && new Set(want.map(nodeOf)).size === 1) return got.join('\n') === want.map(untag).join('\n')
+  return byNode(got) === byNode(want)
+}
 
 /**
  * Passes if the output is the expected lines, or else if the problem's check

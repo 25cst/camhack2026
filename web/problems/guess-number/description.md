@@ -1,5 +1,5 @@
 ---
-id: 4
+id: 7
 title: Guess Number Higher or Lower
 difficulty: Easy
 tags: Nodes, Binary Search

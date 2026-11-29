@@ -1,5 +1,5 @@
 ---
-id: 9
+id: 13
 title: Leader Election in a Ring
 difficulty: Medium
 tags: Nodes, Ring, Distributed Algorithms

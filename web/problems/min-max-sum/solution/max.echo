@@ -1,0 +1,13 @@
+# reg: largest so far in bits 0-29, the new message in bits 32 and up.
+on_message {
+    reg = recv << 32 | reg
+    if reg < 0 {
+        # -1 from min: min has printed, so it's our turn
+        print reg & 0x3FFFFFFF
+        send "node://sum/-4611686018427387904"
+    } else if reg >> 32 > (reg & 0x3FFFFFFF) {
+        reg = reg >> 32
+    } else {
+        reg = reg & 0x3FFFFFFF
+    }
+}

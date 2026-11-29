@@ -74,7 +74,11 @@ run side by side:
 
 ```json
 { "inputs": { "a": "[3]", "b": "[4]" }, "expected": ["[a] 7", "[b] 7"] }
-``` A problem
+```
+
+Expected lines without tags are compared in print order, whichever node
+printed them (the tags are ignored). A one-file solution prints untagged
+lines, which still match expected lines that all come from one node (`[node-0] true`). A problem
 with a `check.ts` also passes any output its check accepts (see below).
 Output goes through `print` rather than `send` because replies to `send` can
 arrive in any order. The problem's own cases always come first in the

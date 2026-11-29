@@ -1,5 +1,5 @@
 ---
-id: 6
+id: 3
 title: Min, Max and Sum
 difficulty: Easy
 tags: Nodes, Messages, Register
@@ -12,19 +12,20 @@ One register can't hold all three: the smallest and largest values take 30 bits 
 
 **Nodes:**
 
-- Every file is a node with its own register, and every node gets its own copy of the input.
+- Every file is a node with its own register. `min`, `max` and `sum` each get their own copy of the input.
+- The Testcase tab shows each copy as its own input (`min = …, max = … and sum = …`). The examples below show the input once, as `messages`.
 - `send "node://<name>/<value>"` puts `<value>` on the queue of the node `<name>` (its file name without `.echo`).
 - Messages from other nodes always arrive after all of the input, but not always in the order they were sent.
-- The output is every node's `print`s in the order they happen, so the nodes have to take turns.
+- Each line of output starts with the node that printed it. Each node's lines must be in order, but lines from different nodes can come in any order.
 
 **Example 1:**
 
 ```
 Input: messages = [5,3,9,1,0]
 Output:
-1
-9
-18
+[min] 1
+[max] 9
+[sum] 18
 ```
 
 **Example 2:**
@@ -32,9 +33,9 @@ Output:
 ```
 Input: messages = [7,0]
 Output:
-7
-7
-7
+[min] 7
+[max] 7
+[sum] 7
 Explanation: With one value, it is the smallest, the largest and the sum.
 ```
 

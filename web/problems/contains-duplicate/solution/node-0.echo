@@ -1,0 +1,25 @@
+# This node owns the values 0 to 31.
+# reg: bit v % 32 is set once v has been seen, bit 32 once some value has
+# been seen twice, and the new message goes in bits 40 and up.
+on_message {
+    reg = recv << 40 | reg
+    if reg < 0 {
+        # -1 ends the input; -2 or -3 is a report from another node
+        if reg >>> 40 == -1 {
+            reg = reg & 0x100000000
+        } else {
+            reg = (reg & 0xFFFFFFFFFF | (reg >>> 40 == -3) << 32) + (1 << 33)
+            if reg >> 33 == 3 {
+                if reg >> 32 & 1 {
+                    print "true"
+                } else {
+                    print "false"
+                }
+            }
+        }
+    } else if reg >> 45 != 0 {
+        reg = reg & 0x1FFFFFFFF
+    } else {
+        reg = reg & 0x1FFFFFFFF | (reg >> (reg >> 40 & 31) & 1) << 32 | 1 << (reg >> 40 & 31)
+    }
+}

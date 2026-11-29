@@ -1,7 +1,7 @@
 ---
-id: 7
+id: 6
 title: Contains Duplicate
-difficulty: Medium
+difficulty: Easy
 tags: Nodes, Bit Manipulation, Sharding
 timeLimit: 3000
 ---
@@ -14,16 +14,17 @@ There can be `10^5` values, so they can't all be stored. The values are small, t
 
 **Nodes:**
 
-- Every file is a node with its own register, and every node gets its own copy of the input.
+- Every file is a node with its own register. `node-0` to `node-3` (add the files you need) each get their own copy of the input; any other node gets nothing.
+- The Testcase tab shows each copy as its own input (`node-0 = … to node-3 = …`). The examples below show the input once, as `messages`.
 - `send "node://<name>/<value>"` puts `<value>` on the queue of the node `<name>` (its file name without `.echo`).
 - Messages from other nodes always arrive after all of the input, but not always in the order they were sent.
-- The output is every node's `print`s in the order they happen.
+- Each line of output starts with the node that printed it, so print the answer from `node-0`. A single file's lines have no prefix.
 
 **Example 1:**
 
 ```
 Input: messages = [1,2,3,1,-1]
-Output: true
+Output: [node-0] true
 Explanation: nums = [1,2,3,1], and 1 appears twice.
 ```
 
@@ -31,14 +32,14 @@ Explanation: nums = [1,2,3,1], and 1 appears twice.
 
 ```
 Input: messages = [1,2,3,4,-1]
-Output: false
+Output: [node-0] false
 ```
 
 **Example 3:**
 
 ```
 Input: messages = [127,0,64,127,-1]
-Output: true
+Output: [node-0] true
 ```
 
 **Constraints:**

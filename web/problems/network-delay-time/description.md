@@ -1,5 +1,5 @@
 ---
-id: 11
+id: 15
 title: Network Delay Time
 difficulty: Hard
 tags: Nodes, Ping, Graph, Shortest Path

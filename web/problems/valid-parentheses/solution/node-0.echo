@@ -1,0 +1,26 @@
+on_start {
+    reg = 1
+}
+
+on_message {
+    reg = recv << 56 | reg
+    if reg >> 56 == 0 {
+        if reg == 1 {
+            print "true"
+        } else {
+            print "false"
+        }
+    } else if (reg & 0xFFFFFFFFFFFFFF) == 0 {
+        reg = 0
+    } else if reg >> 56 == 40 {
+        reg = (reg & 0xFFFFFFFFFFFFFF) << 2 | 1
+    } else if reg >> 56 == 91 {
+        reg = (reg & 0xFFFFFFFFFFFFFF) << 2 | 2
+    } else if reg >> 56 == 123 {
+        reg = (reg & 0xFFFFFFFFFFFFFF) << 2 | 3
+    } else if (reg & 3) == (reg >> 56 == 41) + (reg >> 56 == 93) * 2 + (reg >> 56 == 125) * 3 {
+        reg = (reg & 0xFFFFFFFFFFFFFF) >> 2
+    } else {
+        reg = 0
+    }
+}

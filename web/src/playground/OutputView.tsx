@@ -75,7 +75,7 @@ export function OutputView({
         </div>
       )}
 
-      <Field label="messages =" aside={<span className="font-normal text-label-3">put on every node's queue at the start</span>}>
+      <Field label="messages =" aside={<span className="font-normal text-label-3">put on the first file's queue at the start</span>}>
         <input
           value={messages}
           onChange={(e) => onMessagesChange(e.target.value)}

@@ -1,13 +1,27 @@
 {
   "params": ["messages"],
   "cases": [
-    { "inputs": { "messages": "[40,41,0]" }, "expected": "true" },
-    { "inputs": { "messages": "[40,41,91,93,123,125,0]" }, "expected": "true" },
-    { "inputs": { "messages": "[40,93,0]" }, "expected": "false" },
-    { "inputs": { "messages": "[91,40,41,93,0]" }, "expected": "true" },
-    { "inputs": { "messages": "[40,91,41,93,0]" }, "expected": "false" },
-    { "inputs": { "messages": "[41,40,0]" }, "expected": "false" },
-    { "inputs": { "messages": "[123,123,91,0]" }, "expected": "false" },
-    { "inputs": { "messages": "[123,91,40,123,91,40,123,91,40,123,125,41,93,125,41,93,125,41,93,125,0]" }, "expected": "true" }
+    {"inputs":{"messages":"[40,41,0]"},"expected":["true"]},
+    {"inputs":{"messages":"[40,41,91,93,123,125,0]"},"expected":["true"]},
+    {"inputs":{"messages":"[40,93,0]"},"expected":["false"]},
+    {"inputs":{"messages":"[40,91,93,41,0]"},"expected":["true"]},
+    {"inputs":{"messages":"[40,91,41,93,0]"},"expected":["false"]},
+    {"inputs":{"messages":"[41,40,0]"},"expected":["false"]},
+    {"inputs":{"messages":"[123,123,91,0]"},"expected":["false"]},
+    {"inputs":{"messages":"[40,0]"},"expected":["false"]},
+    {"inputs":{"messages":"[41,0]"},"expected":["false"]},
+    {"inputs":{"messages":"[40,91,123,40,91,123,40,91,93,41,125,93,41,125,93,41,0]"},"expected":["true"]},
+    {"inputs":{"messages":"[40,91,123,40,91,123,40,91,40,93,41,125,93,41,125,93,41,41,0]"},"expected":["false"]},
+    {"inputs":{"messages":"[91,123,40,91,123,40,91,93,41,125,93,41,125,93,91,93,0]"},"expected":["true"]},
+    {"inputs":{"messages":"[91,123,40,91,123,40,91,93,91,0]"},"expected":["false"]},
+    {"inputs":{"messages":"[40,123,123,125,123,123,125,40,40,41,41,125,125,41,0]"},"expected":["true"]},
+    {"inputs":{"messages":"[40,123,125,41,91,123,125,125,123,125,40,41,91,123,123,125,125,93,0]"},"expected":["false"]},
+    {"inputs":{"messages":"[40,123,40,40,91,40,41,93,41,91,93,41,125,40,91,41,91,93,0]"},"expected":["false"]},
+    {"inputs":{"messages":"[123,123,125,91,91,93,123,125,123,125,93,125,0]"},"expected":["true"]},
+    {"inputs":{"messages":"[91,93,0]"},"expected":["true"]},
+    {"inputs":{"messages":"[123,40,123,40,41,125,41,125,0]"},"expected":["true"]},
+    {"inputs":{"messages":"[123,123,125,40,41,123,125,40,91,93,41,125,123,125,0]"},"expected":["true"]},
+    {"inputs":{"messages":"[123,123,125,125,40,91,123,91,123,125,40,41,93,125,93,41,0]"},"expected":["true"]},
+    {"inputs":{"messages":"[40,91,93,41,40,41,91,123,125,93,0]"},"expected":["true"]}
   ]
 }

@@ -1,7 +1,7 @@
 ---
 id: 5
 title: Valid Parentheses
-difficulty: Medium
+difficulty: Easy
 tags: Stack, Register, Bit Manipulation
 timeLimit: 2000
 ---

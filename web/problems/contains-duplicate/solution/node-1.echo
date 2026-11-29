@@ -1,0 +1,14 @@
+# This node owns the values 32 to 63.
+# reg: bit v % 32 is set once v has been seen, bit 32 once some value has
+# been seen twice, and the new message goes in bits 40 and up.
+on_message {
+    reg = recv << 40 | reg
+    if reg < 0 {
+        # end of input: report -2 (no duplicate here) or -3 (duplicate)
+        send "node://node-0/" .. -2 - (reg >> 32 & 1)
+    } else if reg >> 45 != 1 {
+        reg = reg & 0x1FFFFFFFF
+    } else {
+        reg = reg & 0x1FFFFFFFF | (reg >> (reg >> 40 & 31) & 1) << 32 | 1 << (reg >> 40 & 31)
+    }
+}

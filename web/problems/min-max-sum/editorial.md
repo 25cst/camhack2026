@@ -6,10 +6,24 @@ Every node gets the whole input, so each one can work out one answer on its
 own: `min` keeps the smallest value, `max` the largest and `sum` the total.
 None of them needs to hear from the others to get its answer right.
 
-The only thing to coordinate is the output. All three nodes finish at about
-the same time, and their `print`s would come out in any order. So they take
-turns: `min` prints first and then sends `max` a message saying it's its turn,
-and `max` does the same for `sum`.
+The one thing to coordinate is the end of the input. `min` puts each
+message above its answer, so it can spot the `0`. `sum` can't: its total can
+take 47 bits, which leaves no room to look at the message first, and adding
+`0` changes nothing. So the news is passed along: `min` prints and tells
+`max` the input is over, and `max` prints and tells `sum`.
+
+```mermaid
+sequenceDiagram
+    participant MIN as min
+    participant MAX as max
+    participant SUM as sum
+    Note over MIN,SUM: every node reads 5, 3, 9, 1, 0
+    Note over MIN: the 0: print 1
+    MIN->>MAX: -1
+    Note over MAX: print 9
+    MAX->>SUM: -2^62
+    Note over SUM: print 18
+```
 
 Messages from other nodes arrive after all of the input, so when `max` gets
 the turn message it has already seen every value.

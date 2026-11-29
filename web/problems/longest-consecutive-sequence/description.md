@@ -1,5 +1,5 @@
 ---
-id: 7
+id: 10
 title: Longest Consecutive Sequence
 difficulty: Medium
 tags: Ping, Sorting

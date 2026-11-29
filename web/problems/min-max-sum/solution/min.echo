@@ -1,0 +1,17 @@
+# reg: smallest so far in bits 0-29, the new message in bits 32 and up.
+on_start {
+    reg = 0x3FFFFFFF
+}
+
+on_message {
+    reg = recv << 32 | reg
+    if reg >> 32 == 0 {
+        print reg & 0x3FFFFFFF
+        send "node://max/-1"
+        reg = 0
+    } else if reg >> 32 < (reg & 0x3FFFFFFF) {
+        reg = reg >> 32
+    } else {
+        reg = reg & 0x3FFFFFFF
+    }
+}

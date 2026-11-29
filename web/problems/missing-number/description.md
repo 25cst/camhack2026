@@ -1,5 +1,5 @@
 ---
-id: 3
+id: 4
 title: Missing Number
 difficulty: Easy
 tags: Ping, Sorting, Counting
