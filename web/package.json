@@ -6,7 +6,7 @@
   "scripts": {
     "build:wasm": "cd ../runtime && wasm-pack build --target web",
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "npm run build:wasm && tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
   },

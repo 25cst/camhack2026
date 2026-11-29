@@ -63,7 +63,7 @@ Other scripts:
 
 ```sh
 npm run lint         # oxlint
-npm run build        # typecheck + static site in web/dist/
+npm run build        # wasm + typecheck + static site in web/dist/
 npm run preview      # serve web/dist/ at http://localhost:4173
 ```
 
@@ -106,7 +106,7 @@ Network tab and routes them according to **Settings → Network**:
   browser falls back to a slower load path, or fails on very strict hosts.
 - **Unknown paths must serve `index.html`** (it's a single-page app). The build
   also writes `dist/404.html` as a copy for hosts without rewrites, such as GitHub
-  Pages.
+  Pages. For nginx, see `web/nginx.conf` (`try_files $uri $uri/ /index.html`).
 
 When the site lives under a sub-path, set `BASE_PATH` at build time:
 
@@ -146,8 +146,6 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
-        working-directory: web
-      - run: npm run build:wasm
         working-directory: web
       - run: npm run build
         working-directory: web
