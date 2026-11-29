@@ -7,7 +7,7 @@ import { keys, load, save } from '../lib/storage'
 export interface NetworkSettings {
   /**
    * `real`: http(s) URLs go to the network.
-   * `fake`: every request is answered by `fakeResponse`.
+   * `fake`: every request is answered by `fakeResponse`, in the browser.
    * Other schemes (`node://…`) are always fake.
    */
   mode: 'real' | 'fake'
@@ -41,10 +41,36 @@ export type LocalServer = (request: Request, url: URL) => Response | Promise<Res
 const usesFakeNetwork = (url: URL, settings: NetworkSettings) =>
   settings.mode === 'fake' || (url.protocol !== 'http:' && url.protocol !== 'https:')
 
-/** The fake network: every URL replies with its `n` query parameter, or 0. */
+const textResponse = (body: string, status = 200) =>
+  new Response(body, { status, headers: { 'content-type': 'text/plain' } })
+
+/** `<delay>.echo-server.siri.ws`, the echo server in ../../../echo-server. */
+const ECHO_HOST = /^([^.]+)\.echo-server\.siri\.ws$/
+
+/**
+ * The echo server, simulated: https://<delay>.echo-server.siri.ws/<value>
+ * replies `<value>` after `<delay>` ms. Null for other hosts.
+ */
+async function echoResponse(url: URL): Promise<Response | null> {
+  const host = ECHO_HOST.exec(url.hostname)
+  if (!host) return null
+  const value = decodeURIComponent(url.pathname.slice(1))
+  // Like the real server: the delay must be a whole number, and there must be a value.
+  if (!/^\d+$/.test(host[1])) return textResponse(`Invalid delay: ${host[1]}`, 400)
+  if (!value) return textResponse('Not Found', 404)
+  await sleep(Number(host[1]))
+  return textResponse(value)
+}
+
+/**
+ * The fake network: the echo server's URLs are simulated, and every other URL
+ * replies with its `n` query parameter, or 0.
+ */
 async function fakeResponse(url: URL, settings: NetworkSettings): Promise<Response> {
+  const echoed = await echoResponse(url)
+  if (echoed) return echoed
   await sleep(Math.random() * settings.fakeMaxLatencyMs)
-  return new Response(url.searchParams.get('n') ?? '0', { headers: { 'content-type': 'text/plain' } })
+  return textResponse(url.searchParams.get('n') ?? '0')
 }
 
 /**

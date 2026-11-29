@@ -13,8 +13,9 @@ const modes: { id: NetworkSettings['mode']; label: string; description: ReactNod
     label: 'Fake network',
     description: (
       <>
-        Every request is answered in the browser: the reply is the URL's <code>n</code> query parameter, or{' '}
-        <code>0</code>. Nothing leaves your machine.
+        Every request is answered in the browser. <code>https://123.echo-server.siri.ws/5</code> replies{' '}
+        <code>5</code> after 123 ms, like the real echo server; any other URL replies with its <code>n</code> query
+        parameter, or <code>0</code>. Nothing leaves your machine.
       </>
     ),
   },
