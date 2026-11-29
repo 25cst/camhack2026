@@ -40,10 +40,10 @@ pub fn check(source: String) -> Result<(), ParseError> {
 }
 
 /// Parse and run a program to completion, with `messages` already waiting in
-/// its queue. Throws a `ParseError` if it doesn't parse, or a string if it
-/// fails at runtime.
+/// its queue, and return what it printed, one line per `print`. Throws a
+/// `ParseError` if it doesn't parse, or a string if it fails at runtime.
 #[wasm_bindgen]
-pub async fn run(source: String, messages: Vec<i64>) -> Result<(), JsValue> {
+pub async fn run(source: String, messages: Vec<i64>) -> Result<String, JsValue> {
     let program = parse(&source)?;
     let mut state = ProgramState::new();
     let sender = state.get_sender();
@@ -56,5 +56,7 @@ pub async fn run(source: String, messages: Vec<i64>) -> Result<(), JsValue> {
     state
         .execute(&program)
         .await
-        .map_err(|e| JsValue::from_str(&format!("{e:?}")))
+        .map_err(|e| JsValue::from_str(&format!("{e:?}")))?;
+    // TODO: return the program's output once `print` exists.
+    Ok(String::new())
 }
