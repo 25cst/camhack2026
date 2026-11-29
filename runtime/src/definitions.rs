@@ -12,6 +12,8 @@ pub enum StatementVariant {
     If(NumberExpr, Box<Statement>, Box<Statement>),
     Store(NumberExpr),
     Send(StringExpr),
+    Print(StringExpr),
+    Debug(StringExpr),
     Invoke(StringChunk),
 }
 
@@ -23,6 +25,11 @@ pub enum NumberExpr {
     BitwiseAnd(Box<NumberExpr>, Box<NumberExpr>),
     BitwiseOr(Box<NumberExpr>, Box<NumberExpr>),
     BitwiseXor(Box<NumberExpr>, Box<NumberExpr>),
+    ShiftLeft(Box<NumberExpr>, Box<NumberExpr>),
+    ShiftRight(Box<NumberExpr>, Box<NumberExpr>),
+    SignedShiftRight(Box<NumberExpr>, Box<NumberExpr>),
+    BitwiseNot(Box<NumberExpr>),
+    LogicalNot(Box<NumberExpr>),
     Eq(Box<NumberExpr>, Box<NumberExpr>),
     Neq(Box<NumberExpr>, Box<NumberExpr>),
     Gt(Box<NumberExpr>, Box<NumberExpr>),
@@ -33,6 +40,7 @@ pub enum NumberExpr {
     Sub(Box<NumberExpr>, Box<NumberExpr>),
     Mul(Box<NumberExpr>, Box<NumberExpr>),
     Div(Box<NumberExpr>, Box<NumberExpr>),
+    Mod(Box<NumberExpr>, Box<NumberExpr>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]

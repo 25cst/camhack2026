@@ -3,9 +3,7 @@ use std::collections::HashMap;
 use super::common::*;
 use super::lex::{Token, TokenData};
 use crate::definitions::*;
-use crate::parser::lex::TokenData::{
-    Assign, Concat_, Divide, Eq, Ge, Gt, Ident, LBrace, LPar, Le, Lt, Minus, Neq, Number, Plus, RBrace, RPar, Str, Times,
-};
+use super::lex::TokenData::*;
 
 pub type Error = ErrorWithRegion<ErrorCat>;
 #[derive(Debug, Clone)]
@@ -16,7 +14,8 @@ pub enum ErrorCat {
     ExpectedToken(TokenData),
     IllegalSmt,
     IllegalExpr,
-    DuplicateFunction
+    DuplicateFunction,
+    ExpectedBlockOrElif
 }
 impl ErrorData for ErrorCat {}
 
@@ -86,7 +85,13 @@ impl AstGen {
                 let (i, else_block) =
                     if self.get(i).map(|v| &v.data) == Some(&Ident("else".to_string())) {
                         i += 1;
-                        self.parse_block(i)?
+                        // either 'else {' or 'else if ...'
+                        if let Ok(_discard) = self.expect_consume_t(i, Ident("if".to_string())) {
+                            self.parse_smt(i)?  // Dirty/cool hack: pretend it's else { if ...... }
+                        } else {
+                            let _discard = self.expect_consume(i, LBrace, ErrorCat::ExpectedBlockOrElif)?;
+                            self.parse_block(i)?
+                        }
                     } else {
                         // Assume phantom else to be the line below last token of if-block i.e. '}'
                         let lineno = self.get(i - 1).map(|t| t.lineno).unwrap_or(0);
@@ -124,6 +129,20 @@ impl AstGen {
                     Statement::new(t.lineno as u64 /* ffs */, StatementVariant::Send(expr)),
                 ))
             }
+            Ident(s) if s == "print" => {
+                let (i, expr) = self.parse_string_expr(i)?;
+                Ok((
+                    i,
+                    Statement::new(t.lineno as u64 /* ffs */, StatementVariant::Print(expr)),
+                ))
+            }
+            Ident(s) if s == "debug" => {
+                let (i, expr) = self.parse_string_expr(i)?;
+                Ok((
+                    i,
+                    Statement::new(t.lineno as u64 /* ffs */, StatementVariant::Debug(expr)),
+                ))
+            }
             Ident(s) if s == "invoke" => {
                 let (i2, ident) = self.must_consume(i)?;
                 if let Ident(name) = &ident.data {
@@ -145,17 +164,20 @@ impl AstGen {
 
     // Expression operator precedence, most to least binding:
     // 1. grouping () {}
-    // 2. + - (unary)
-    // 3. * /
+    // 2. + - ~ ! (unary)
+    // 3. * / % << >> >>>
     // 4. + -
-    // 5. comparisons  <- Note: this is quite unusual but makes sense given we only allow int comparisons
-    // 6. .. (concat)
+    // 5. & (bitwise)
+    // 6. ^ (bitwise)
+    // 7. | (bitwise)
+    // 8. comparisons  <- Note: this is quite unusual but makes sense given we only allow int comparisons
+    // 9. .. (concat)
     fn parse_number_expr(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
-        let (mut i, mut expr) = self.parse_number_algebra(i)?;
+        let (mut i, mut expr) = self.parse_number_bitor(i)?;
         // Omega Crazy Rust syntax omg what?!
         while let Some((i2, _t, td @ (Eq | Neq | Gt | Lt | Le | Ge))) = self.maybe_consume(i) {
             i = i2;
-            let (i2, expr_inner) = self.parse_number_algebra(i)?;
+            let (i2, expr_inner) = self.parse_number_bitor(i)?;
             i = i2;
             expr = match td {
                 Eq => NumberExpr::Eq(Box::new(expr), Box::new(expr_inner)),
@@ -169,7 +191,40 @@ impl AstGen {
         }
         Ok((i, expr))
     }
-    fn parse_number_algebra(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
+    fn parse_number_bitor(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
+        let (mut i, mut expr) = self.parse_number_bitxor(i)?;
+        // Omega Crazy Rust syntax omg what?!
+        while let Some((i2, _t, Bitor)) = self.maybe_consume(i) {
+            i = i2;
+            let (i2, expr_inner) = self.parse_number_bitxor(i)?;
+            i = i2;
+            expr = NumberExpr::BitwiseOr(Box::new(expr), Box::new(expr_inner));
+        }
+        Ok((i, expr))
+    }
+    fn parse_number_bitxor(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
+        let (mut i, mut expr) = self.parse_number_bitand(i)?;
+        // Omega Crazy Rust syntax omg what?!
+        while let Some((i2, _t, Bitxor)) = self.maybe_consume(i) {
+            i = i2;
+            let (i2, expr_inner) = self.parse_number_bitand(i)?;
+            i = i2;
+            expr = NumberExpr::BitwiseXor(Box::new(expr), Box::new(expr_inner));
+        }
+        Ok((i, expr))
+    }
+    fn parse_number_bitand(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
+        let (mut i, mut expr) = self.parse_number_addsub(i)?;
+        // Omega Crazy Rust syntax omg what?!
+        while let Some((i2, _t, Bitand)) = self.maybe_consume(i) {
+            i = i2;
+            let (i2, expr_inner) = self.parse_number_addsub(i)?;
+            i = i2;
+            expr = NumberExpr::BitwiseAnd(Box::new(expr), Box::new(expr_inner));
+        }
+        Ok((i, expr))
+    }
+    fn parse_number_addsub(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
         let (mut i, mut expr) = self.parse_expr_term(i)?;
         // Omega Crazy Rust syntax omg what?!
         while let Some((i2, _t, td @ (Plus | Minus))) = self.maybe_consume(i) {
@@ -187,21 +242,25 @@ impl AstGen {
     fn parse_expr_term(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
         let (mut i, mut expr) = self.parse_maybe_unary_chain(i)?;
         // Omega Crazy Rust syntax omg what?!
-        while let Some((i2, _t, td @ (Times | Divide))) = self.maybe_consume(i) {
+        while let Some((i2, _t, td @ (Times | Divide | Modulo | ShiftLeft | ShiftRight | SignedShiftRight))) = self.maybe_consume(i) {
             i = i2;
             let (i2, expr_inner) = self.parse_maybe_unary_chain(i)?;
             i = i2;
-            expr = if td == &Times {
-                NumberExpr::Mul(Box::new(expr), Box::new(expr_inner))
-            } else {
-                NumberExpr::Div(Box::new(expr), Box::new(expr_inner))
+            expr = match td {
+                ShiftLeft => NumberExpr::ShiftLeft(Box::new(expr), Box::new(expr_inner)),
+                ShiftRight => NumberExpr::ShiftRight(Box::new(expr), Box::new(expr_inner)),
+                SignedShiftRight => NumberExpr::SignedShiftRight(Box::new(expr), Box::new(expr_inner)),
+                Times => NumberExpr::Mul(Box::new(expr), Box::new(expr_inner)),
+                Divide => NumberExpr::Div(Box::new(expr), Box::new(expr_inner)),
+                Modulo => NumberExpr::Mod(Box::new(expr), Box::new(expr_inner)),
+                _ => expr
             };
         }
         Ok((i, expr))
     }
     fn parse_maybe_unary_chain(&self, mut i: usize) -> Result<(usize, NumberExpr), Error> {
         let mut unaries = Vec::new();
-        while let Some((i2, _t, td @ (Plus | Minus))) = self.maybe_consume(i) {
+        while let Some((i2, _t, td @ (Plus | Minus | Bitnot | Not))) = self.maybe_consume(i) {
             i = i2;
             unaries.push(td);
         }
@@ -209,11 +268,13 @@ impl AstGen {
         // Now apply the unaries to the inner expr in last-first order (last applied first to arg)
         for u in unaries.into_iter().rev() {
             let zero = NumberExpr::Literal(NumberChunk::new(0));
-            if u == &Plus {
-                expr = NumberExpr::Add(Box::new(zero), Box::new(expr)); // useless but fun
-            } else if u == &Minus {
-                expr = NumberExpr::Sub(Box::new(zero), Box::new(expr)); // not useless
-            }
+            expr = match u {
+                Plus => NumberExpr::Add(Box::new(zero), Box::new(expr)),
+                Minus => NumberExpr::Sub(Box::new(zero), Box::new(expr)),
+                Bitnot => NumberExpr::BitwiseNot(Box::new(expr)),
+                Not => NumberExpr::LogicalNot(Box::new(expr)),
+                _ => expr,
+            };
         }
         Ok((i, expr))
     }
