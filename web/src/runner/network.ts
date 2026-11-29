@@ -31,6 +31,10 @@ export type Fetcher = (request: Request) => Promise<Response>
 /** Set by the runtime on each request: the node (file) that sent it. */
 export const NODE_HEADER = 'x-node'
 
+/** Fake deliveries also wait a random 0..JITTER_MS ms, so equal delays can still race. */
+const JITTER_MS = 5
+export const jitter = () => sleep(Math.random() * JITTER_MS)
+
 export const textResponse = (body: string, status = 200) =>
   new Response(body, { status, headers: { 'content-type': 'text/plain' } })
 
@@ -39,7 +43,7 @@ export const textResponse = (body: string, status = 200) =>
  * settings, e.g. the problem's diagram at http://diagram/, or other nodes at
  * node://. Returns null for requests that aren't its own.
  */
-export type LocalServer = (request: Request, url: URL) => Response | Promise<Response> | null
+export type LocalServer = (request: Request, url: URL) => Response | null | Promise<Response | null>
 
 const usesFakeNetwork = (url: URL, settings: NetworkSettings) =>
   settings.mode === 'fake' || (url.protocol !== 'http:' && url.protocol !== 'https:')
@@ -59,6 +63,7 @@ async function echoResponse(url: URL): Promise<Response | null> {
   if (!/^\d+$/.test(host[1])) return textResponse(`Invalid delay: ${host[1]}`, 400)
   if (!value) return textResponse('Not Found', 404)
   await sleep(Number(host[1]))
+  await jitter()
   return textResponse(value)
 }
 

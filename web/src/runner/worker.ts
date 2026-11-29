@@ -7,7 +7,7 @@ import { createDiagramHost, type DiagramHost } from './diagramHost'
 import { loadEngine } from './engines'
 import { EngineUnavailableError, ProgramError, type DebugControls, type RunContext } from './engines/types'
 import { sameOutput } from './judge'
-import { createRouter, NODE_HEADER, textResponse, type Fetcher, type LocalServer } from './network'
+import { createRouter, jitter, NODE_HEADER, textResponse, type Fetcher, type LocalServer } from './network'
 import type { Breakpoints, CaseStatus, PageMessage, RunRequest, SourceDiagnostic, WorkerEvent } from './protocol'
 
 // The project is typed against the DOM lib; describe just what we use of the
@@ -101,15 +101,17 @@ const diagramServer: LocalServer = (request, url) =>
 /**
  * node://<name>/<value> puts `value` on node `name`'s queue (`name` is its file
  * name, with or without the extension) and replies "empty", so the sender gets
- * no message back.
+ * no message back. Delivery takes a few ms of random jitter.
  */
-const nodeServer: LocalServer = (request, url) => {
+const nodeServer: LocalServer = async (request, url) => {
   if (url.protocol !== 'node:') return null
   const name = decodeURIComponent(url.hostname)
   const payload = decodeURIComponent(url.pathname.slice(1))
   if (!/^-?\d+$/.test(payload)) return textResponse(`Not a 64-bit integer: ${payload}`, 400)
-  if (!deliverToNode) return textResponse('This engine has no nodes to message.', 404)
   const value = BigInt.asIntN(64, BigInt(payload))
+  // Before delivering, so the sender stays busy (not idle) while it's in flight.
+  await jitter()
+  if (!deliverToNode) return textResponse('This engine has no nodes to message.', 404)
   const to = deliverToNode(name, value)
   if (to === null) return textResponse(`No node named ${name}`, 404)
   const from = sender(request) ?? undefined
