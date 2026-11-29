@@ -87,6 +87,8 @@ export interface RunState {
   diagnostics: SourceDiagnostic[]
   /** The network log: messages delivered and requests sent, in order. */
   requests: NetworkEntry[]
+  /** Per test case, its oldest entries dropped from the log to keep it short. */
+  requestsDropped: Record<number, number>
   /** Per test case; missing until the case starts (or if there's no diagram). */
   diagrams: Record<number, CaseDiagram>
   /** What each case printed, as it ran; missing until it prints. */
@@ -108,6 +110,7 @@ export const initialState: RunState = {
   message: null,
   diagnostics: [],
   requests: [],
+  requestsDropped: {},
   diagrams: {},
   logs: {},
   paused: null,
@@ -116,9 +119,33 @@ export const initialState: RunState = {
 
 export type RunAction =
   | { type: 'start'; runId: number; cases: RunCase[]; targets: number[] }
-  | { type: 'event'; runId: number; event: RunnerEvent; elapsedMs: number }
+  /** Several at once, so a chatty program doesn't re-render the page for each. */
+  | { type: 'events'; runId: number; events: RunnerEvent[]; elapsedMs: number }
+
+/**
+ * Network log entries kept per test case, the latest. A playground run can go
+ * on for ever, and the log is redrawn as it grows.
+ */
+const MAX_NETWORK_ENTRIES = 1000
+
+/** Drop each case's oldest entries past MAX_NETWORK_ENTRIES. */
+function trimNetwork(state: RunState): RunState {
+  const counts: Record<number, number> = {}
+  for (const r of state.requests) counts[r.case] = (counts[r.case] ?? 0) + 1
+  const excess = Object.entries(counts).filter(([, n]) => n > MAX_NETWORK_ENTRIES)
+  if (excess.length === 0) return state
+  const toDrop: Record<number, number> = Object.fromEntries(excess.map(([c, n]) => [c, n - MAX_NETWORK_ENTRIES]))
+  const requestsDropped = { ...state.requestsDropped }
+  for (const [c, n] of Object.entries(toDrop)) requestsDropped[Number(c)] = (requestsDropped[Number(c)] ?? 0) + n
+  const requests = state.requests.filter((r) => !(toDrop[r.case] > 0 && toDrop[r.case]--))
+  return { ...state, requests, requestsDropped }
+}
+
+/** A case that ran past the time limit ends with this error (see runner.ts). */
+export const timedOut = (r: CaseResult | null) => r?.status === 'error' && !!r.error?.startsWith('Time Limit Exceeded')
 
 function verdictFromResults(results: (CaseResult | null)[]): { verdict: Verdict; message: string | null } {
+  if (results.some(timedOut)) return { verdict: 'Time Limit Exceeded', message: null }
   const errored = results.find((r) => r?.status === 'error')
   if (errored) return { verdict: 'Runtime Error', message: errored.error ?? null }
   if (results.some((r) => r?.status === 'failed')) return { verdict: 'Wrong Answer', message: null }
@@ -142,22 +169,27 @@ export function reducer(state: RunState, action: RunAction): RunState {
       cases: cases.map((c, i) => (rerun.has(i) ? c : (prev.cases[i] ?? null))),
       results: cases.map((_, i) => (rerun.has(i) ? null : (prev.results[i] ?? null))),
       requests: prev.requests.filter((r) => !rerun.has(r.case)),
+      requestsDropped: Object.fromEntries(Object.entries(prev.requestsDropped).filter(([c]) => !rerun.has(Number(c)))),
       diagrams: Object.fromEntries(Object.entries(prev.diagrams).filter(([c]) => !rerun.has(Number(c)))),
       logs: Object.fromEntries(Object.entries(prev.logs).filter(([c]) => !rerun.has(Number(c)))),
     }
   }
-  if (action.runId !== state.runId || state.status !== 'running') return state
+  if (action.runId !== state.runId) return state
+  let next = state
+  for (const event of action.events) next = applyEvent(next, event, action.elapsedMs)
+  return trimNetwork(next)
+}
 
-  const event = action.event
-  const done = (verdict: Verdict, message: string | null, extra: Partial<RunState> = {}): RunState => ({
+function applyEvent(state: RunState, event: RunnerEvent, elapsedMs: number): RunState {
+  if (state.status !== 'running') return state
+  const done = (verdict: Verdict, message: string | null): RunState => ({
     ...state,
-    ...extra,
     status: 'done',
     runningCases: [],
     paused: null,
     verdict,
     message,
-    elapsedMs: action.elapsedMs,
+    elapsedMs,
   })
 
   switch (event.type) {
@@ -244,18 +276,8 @@ export function reducer(state: RunState, action: RunAction): RunState {
       return done('Internal Error', event.message)
     case 'cancelled':
       return done('Cancelled', null)
-    case 'timeout': {
-      const results = state.results.slice()
-      if (event.case !== null) {
-        results[event.case] = {
-          status: 'error',
-          output: null,
-          error: `Time Limit Exceeded (${event.limitMs} ms)`,
-          runtimeMs: event.limitMs,
-        }
-      }
-      return done('Time Limit Exceeded', null, { results })
-    }
+    case 'timeout':
+      return done('Time Limit Exceeded', null)
   }
 }
 

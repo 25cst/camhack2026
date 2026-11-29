@@ -136,6 +136,7 @@ function Playground({ project }: { project: Project }) {
         <NetworkView
           key={run.runId}
           requests={ran ? run.requests : []}
+          dropped={run.requestsDropped[0]}
           run={ran}
           placeholder="Messages put on each node's queue, and the requests your nodes make with SEND, will appear here when you run."
         />

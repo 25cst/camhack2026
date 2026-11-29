@@ -25,9 +25,12 @@ export function SiteNav() {
   return (
     <header className="sticky top-0 z-10 h-[50px] border-b border-divider bg-layer-nav">
       <nav className="flex h-full items-center gap-6 px-4 sm:px-6">
-        <Link to="/" className="flex items-center gap-2">
+        <Link to="/" aria-label={SITE_NAME} className="flex items-center gap-2">
           <Logo className="size-[22px] -translate-y-0.5" />
-          <span className="text-lg font-medium tracking-tight text-label-1">{SITE_NAME}</span>
+          {/* Narrow screens: just the logo, so the tabs fit on one line. */}
+          <span className="hidden whitespace-nowrap text-lg font-medium tracking-tight text-label-1 md:inline">
+            {SITE_NAME}
+          </span>
         </Link>
         <NavTab to="/">Learn</NavTab>
         <NavTab to="/problems">Problems</NavTab>

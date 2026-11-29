@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { CaseInputs, CaseRun } from './caseRun'
+import { timedOut } from '../runner/runState'
 import { Field, fieldInputClass, OutputLog, RunHeading, ValueBox, type Heading } from './ui'
 
 function caseHeading(r: CaseRun): Heading | null {
@@ -14,7 +15,7 @@ function caseHeading(r: CaseRun): Heading | null {
     case 'failed':
       return { text: 'Wrong Answer', color: 'text-red-s' }
     case 'error':
-      return { text: result.error?.startsWith('Time Limit') ? 'Time Limit Exceeded' : 'Runtime Error', color: 'text-red-s' }
+      return { text: timedOut(result) ? 'Time Limit Exceeded' : 'Runtime Error', color: 'text-red-s' }
     case 'finished':
       return { text: 'Finished', color: 'text-label-1' }
   }

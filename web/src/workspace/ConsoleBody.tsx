@@ -61,6 +61,7 @@ export function ConsoleBody({
           // Collapse expanded requests when the run or case changes.
           key={`${run.runId}:${selected}`}
           requests={selectedRun ? run.requests.filter((r) => r.case === selected) : []}
+          dropped={run.requestsDropped[selected]}
           run={selectedRun}
         />
       )
