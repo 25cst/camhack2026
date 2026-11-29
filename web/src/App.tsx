@@ -3,10 +3,11 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from '
 import { ProblemListPage } from './pages/ProblemListPage'
 import { SettingsPage } from './pages/SettingsPage'
 
-// The workspace pulls in CodeMirror and Learn pulls in the markdown renderer;
-// keep both out of the problem list's bundle.
+// The workspaces (problem and playground) pull in CodeMirror and Learn pulls in
+// the markdown renderer; keep them out of the problem list's bundle.
 const ProblemPage = lazy(() => import('./pages/ProblemPage').then((m) => ({ default: m.ProblemPage })))
 const LearnPage = lazy(() => import('./pages/LearnPage').then((m) => ({ default: m.LearnPage })))
+const PlaygroundPage = lazy(() => import('./pages/PlaygroundPage').then((m) => ({ default: m.PlaygroundPage })))
 
 function ProblemRedirect() {
   const { slug } = useParams()
@@ -22,6 +23,8 @@ export default function App() {
         <Routes>
           <Route path="/" element={<LearnPage />} />
           <Route path="/problems" element={<ProblemListPage />} />
+          <Route path="/playground" element={<PlaygroundPage />} />
+          <Route path="/playground/:project" element={<PlaygroundPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/problems/:slug" element={<ProblemRedirect />} />
           <Route path="/problems/:slug/:tab" element={<ProblemPage />} />

@@ -1,0 +1,25 @@
+# XOR gate: D2 = Q2 XOR C2, so bit 2 flips when bits 0 and 1 are 1.
+# Messages: 10/11 = input A (C2) is 0/1, 20/21 = input B (Q2) is 0/1.
+# It outputs once per tick, when both inputs have arrived: messages can
+# overtake each other, so a gate that answered every change could glitch.
+# reg: bit 0 = A, bit 1 = B, bits 2-3 = got A / got B, and the message above.
+
+on_message {
+    reg = reg & 15 | recv << 4
+    if (reg >> 4) / 10 == 1 {
+        reg = reg & 10 | 4 | (reg >> 4) % 10  # A = the new value, got A
+    } else if (reg >> 4) / 10 == 2 {
+        reg = reg & 5 | 8 | (reg >> 4) % 10 * 2  # B = the new value, got B
+    } else {
+        reg = reg & 15  # the diagram's reply: nothing to do
+    }
+    if reg >> 2 == 3 {
+        reg = reg & 3  # got both: start waiting for the next tick's
+        invoke output
+    }
+}
+
+output {
+    send "node://dff2/1" .. (reg ^ reg >> 1) & 1
+    send "http://diagram/wire/d2/" .. (reg ^ reg >> 1) & 1
+}

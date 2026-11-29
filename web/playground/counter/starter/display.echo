@@ -1,0 +1,18 @@
+# The display: keeps the four bits and prints the count when the clock says.
+# Messages: 10/11 = Q0 is 0/1, 20/21 = Q1, 30/31 = Q2, 40/41 = Q3, 1 = print.
+# reg: the count in bits 0-3 (bit i = Qi), and the message above it.
+
+on_message {
+    reg = reg & 15 | recv << 4
+    if reg >> 4 == 1 {
+        reg = reg & 15
+        print reg >> 3 .. (reg >> 2 & 1) .. (reg >> 1 & 1) .. (reg & 1) .. " = " .. reg
+        send "http://diagram/count/" .. reg
+    } else if reg >> 4 >= 10 {
+        # message pv: bit p - 1 of the count is now v
+        reg = reg & ~(1 << ((reg >> 4) / 10 - 1))
+        reg = reg & 15 | (reg >> 4) % 10 << ((reg >> 4) / 10 - 1)
+    } else {
+        reg = reg & 15  # the diagram's reply: nothing to do
+    }
+}

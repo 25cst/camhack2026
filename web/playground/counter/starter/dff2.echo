@@ -1,0 +1,28 @@
+# D flip-flop 2: holds bit 2 of the count (Q2).
+# On each rising clock edge, Q takes the value waiting at D, and the
+# flip-flop sends it on, changed or not, so every gate hears once per tick.
+# Messages: 10/11 = D is now 0/1, 21 = rising clock edge.
+# reg: bit 0 = D, bit 1 = Q, and the message above them.
+
+on_start {
+    invoke output  # tell everyone Q starts at 0
+}
+
+on_message {
+    reg = reg & 3 | recv << 2
+    if (reg >> 2) / 10 == 1 {
+        reg = reg & 2 | (reg >> 2) % 10  # D = the new value
+    } else if reg >> 2 == 21 {
+        reg = (reg & 1) * 3  # Q = D
+        invoke output
+    } else {
+        reg = reg & 3  # the diagram's reply: nothing to do
+    }
+}
+
+output {
+    send "node://xor2/2" .. reg >> 1
+    send "node://and2/2" .. reg >> 1
+    send "node://display/3" .. reg >> 1
+    send "http://diagram/wire/q2/" .. reg >> 1
+}

@@ -30,21 +30,6 @@ const iconButton =
 
 export function WorkspaceNav({ problem, running, paused, compact, onRun, onStop, onDebug }: Props) {
   const { prev, next } = neighbours(problem.slug)
-  const runShortcut = navigator.platform.startsWith('Mac') ? "⌘'" : "Ctrl+'"
-
-  // One button that toggles between Run and Stop, styled like GitHub's
-  // default button. Fixed width so swapping the label doesn't shift the layout.
-  const runGroup = (
-    <button
-      type="button"
-      onClick={running ? onStop : onRun}
-      title={running ? 'Stop' : `Run (${runShortcut})`}
-      className="flex h-8 w-[84px] items-center justify-center gap-2 rounded-md border border-divider bg-fill-2 text-sm font-medium text-label-1 hover:border-label-3 hover:bg-fill-3"
-    >
-      <span className="flex text-label-2">{running ? <StopIcon className="size-4" /> : <PlayIcon className="size-4" />}</span>
-      {running ? 'Stop' : 'Run'}
-    </button>
-  )
 
   return (
     <header className="relative flex h-12 shrink-0 items-center gap-1 px-2.5 sm:px-3">
@@ -65,24 +50,48 @@ export function WorkspaceNav({ problem, running, paused, compact, onRun, onStop,
           <NeighbourLink problem={next} label="Next problem" icon={<ChevronRight className="size-[18px]" />} />
         </>
       )}
-      <div className="absolute left-1/2 -translate-x-1/2">
-        {runGroup}
-        {/* Beside Run rather than with it, so Run doesn't move when they appear. */}
-        {paused && (
-          <div className="absolute top-0 left-full ml-1.5 flex gap-1.5">
-            <DebugButton label="Continue" shortcut="F8" onClick={() => onDebug('continue')}>
-              <ContinueIcon className="size-4" />
-            </DebugButton>
-            <DebugButton label="Step" shortcut="F10" onClick={() => onDebug('step')}>
-              <StepIcon className="size-4" />
-            </DebugButton>
-          </div>
-        )}
-      </div>
-      <Link to="/settings" className={`${iconButton} ml-auto`} aria-label="Settings" title="Settings">
-        <SettingsIcon className="size-[18px]" />
-      </Link>
+      <RunControls running={running} paused={paused} onRun={onRun} onStop={onStop} onDebug={onDebug} />
+      <SettingsLink />
     </header>
+  )
+}
+
+export function SettingsLink() {
+  return (
+    <Link to="/settings" className={`${iconButton} ml-auto`} aria-label="Settings" title="Settings">
+      <SettingsIcon className="size-[18px]" />
+    </Link>
+  )
+}
+
+/** Run / Stop, centred in the nav bar, with Continue and Step beside it while paused. */
+export function RunControls({ running, paused, onRun, onStop, onDebug }: Omit<Props, 'problem' | 'compact'>) {
+  const runShortcut = navigator.platform.startsWith('Mac') ? "⌘'" : "Ctrl+'"
+  return (
+    <div className="absolute left-1/2 -translate-x-1/2">
+      {/* One button that toggles between Run and Stop, styled like GitHub's
+          default button. Fixed width so swapping the label doesn't shift the layout. */}
+      <button
+        type="button"
+        onClick={running ? onStop : onRun}
+        title={running ? 'Stop' : `Run (${runShortcut})`}
+        className="flex h-8 w-[84px] items-center justify-center gap-2 rounded-md border border-divider bg-fill-2 text-sm font-medium text-label-1 hover:border-label-3 hover:bg-fill-3"
+      >
+        <span className="flex text-label-2">{running ? <StopIcon className="size-4" /> : <PlayIcon className="size-4" />}</span>
+        {running ? 'Stop' : 'Run'}
+      </button>
+      {/* Beside Run rather than with it, so Run doesn't move when they appear. */}
+      {paused && (
+        <div className="absolute top-0 left-full ml-1.5 flex gap-1.5">
+          <DebugButton label="Continue" shortcut="F8" onClick={() => onDebug('continue')}>
+            <ContinueIcon className="size-4" />
+          </DebugButton>
+          <DebugButton label="Step" shortcut="F10" onClick={() => onDebug('step')}>
+            <StepIcon className="size-4" />
+          </DebugButton>
+        </div>
+      )}
+    </div>
   )
 }
 

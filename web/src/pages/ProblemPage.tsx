@@ -22,6 +22,7 @@ import { CodePane } from '../workspace/CodePane'
 import { ConsoleBody, RunVerdict, type ConsoleTab } from '../workspace/console'
 import { DescriptionView, EditorialView } from '../workspace/DescriptionView'
 import { useTestCases } from '../workspace/useTestCases'
+import { useDebugKeys } from '../workspace/useDebugKeys'
 import { useWorkspaceFiles } from '../workspace/useWorkspaceFiles'
 import { WorkspaceNav } from '../workspace/WorkspaceNav'
 
@@ -124,18 +125,7 @@ function Workspace({ problem }: { problem: Problem }) {
     runCases([i])
   }
 
-  // F8 continues and F10 steps, as in browser devtools.
-  const paused = run.paused !== null
-  useEffect(() => {
-    if (!paused) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'F8' && e.key !== 'F10') return
-      e.preventDefault()
-      debug(e.key === 'F8' ? 'continue' : 'step')
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [paused, debug])
+  useDebugKeys(run.paused !== null, debug)
 
   useEffect(() => {
     // Only a run of every case counts: rerun cases may have passed with older code.

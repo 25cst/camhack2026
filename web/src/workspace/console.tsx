@@ -133,7 +133,7 @@ const verdictColor: Partial<Record<Verdict, string>> = {
 /** Verdicts where no test case got to run. */
 const runLevel = new Set<Verdict>(['Compile Error', 'Runtime Unavailable', 'Internal Error'])
 
-function Field({ label, aside, children }: { label: string; aside?: ReactNode; children: ReactNode }) {
+export function Field({ label, aside, children }: { label: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <div className="mb-4">
       <div className="mb-2 flex items-center justify-between gap-2 text-xs font-medium text-[rgb(239_242_246/0.6)]">
@@ -145,7 +145,7 @@ function Field({ label, aside, children }: { label: string; aside?: ReactNode; c
   )
 }
 
-function ValueBox({ children, tone = 'normal' }: { children: ReactNode; tone?: 'normal' | 'error' }) {
+export function ValueBox({ children, tone = 'normal' }: { children: ReactNode; tone?: 'normal' | 'error' }) {
   return (
     <div
       className={`rounded-lg px-3 py-2.5 font-mono text-sm whitespace-pre-wrap break-all ${
@@ -463,16 +463,19 @@ function DirectionIcon({ direction }: { direction: NetworkEntry['direction'] }) 
 }
 
 /** Messages the test case delivered (in), and requests the program made with SEND (out). */
-function NetworkView({ requests, run }: { requests: NetworkEntry[]; run: CaseRun | null }) {
+export function NetworkView({
+  requests,
+  run,
+  placeholder = "The test case's messages, and requests your program makes with SEND, will appear here when you run this case.",
+}: {
+  requests: NetworkEntry[]
+  run: CaseRun | null
+  /** Shown before it has run. */
+  placeholder?: string
+}) {
   const [open, setOpen] = useState<number | null>(null)
 
-  if (!run) {
-    return (
-      <Empty>
-        The test case's messages, and requests your program makes with SEND, will appear here when you run this case.
-      </Empty>
-    )
-  }
+  if (!run) return <Empty>{placeholder}</Empty>
   if (requests.length === 0) {
     return <Empty>{run.running || !run.result ? 'Nothing yet…' : 'This case had no messages or requests.'}</Empty>
   }
