@@ -51,7 +51,7 @@ impl AstGen {
     }
 
     fn parse_block(&self, mut i: usize) -> Result<(usize, Statement), Error> {
-        let mut i = self.expect_consume_t(i, LBrace)?;
+        let (mut i, lbr_tok) = self.expect_consume_t_ex(i, LBrace)?;
         let mut smts = Vec::new();
         while self.get(i).map(|v| &v.data) == Some(&RBrace) {
             let (i2, smt) = self.parse_smt(i)?;
@@ -59,7 +59,7 @@ impl AstGen {
             smts.push(smt);
         }
         i = self.expect_consume_t(i, RBrace)?;
-        Ok((i, Statement::new(1000, StatementVariant::Compound(smts))))
+        Ok((i, Statement::new(/*ffs use usize*/lbr_tok.lineno as u64, StatementVariant::Compound(smts))))
     }
 
     fn parse_smt(&self, mut i: usize) -> Result<(usize, Statement), Error> {
@@ -75,16 +75,18 @@ impl AstGen {
                         i += 1;
                         self.parse_block(i)?
                     } else {
+                        // Assume phantom else to be the line below last token of if-block i.e. '}'
+                        let lineno = self.get(i - 1).map(|t| t.lineno).unwrap_or(0);
                         (
                             i,
-                            Statement::new(3000, StatementVariant::Compound(Vec::new())),
+                            Statement::new(lineno as u64/* ffs */, StatementVariant::Compound(Vec::new())),
                         )
                     };
                 // TODO: lineno!!!!!!!!!
                 Ok((
                     i,
                     Statement::new(
-                        2000,
+                        if_block.line(),
                         StatementVariant::If(expr, Box::new(if_block), Box::new(else_block)),
                     ),
                 ))
@@ -92,11 +94,11 @@ impl AstGen {
             Ident(s) if s == "reg" => {
                 let i = self.expect_consume_t(i, Assign)?;
                 let (i, expr) = self.parse_number_expr(i)?;
-                Ok((i, Statement::new(4000, StatementVariant::Store(expr))))
+                Ok((i, Statement::new(t.lineno as u64/* ffs */, StatementVariant::Store(expr))))
             }
             Ident(s) if s == "send" => {
                 let (i, expr) = self.parse_string_expr(i)?;
-                Ok((i, Statement::new(5000, StatementVariant::Send(expr))))
+                Ok((i, Statement::new(t.lineno as u64/* ffs */, StatementVariant::Send(expr))))
             }
             Ident(s) if s == "invoke" => {
                 let (i2, ident) = self.must_consume(i)?;
@@ -105,7 +107,7 @@ impl AstGen {
                     Ok((
                         i,
                         Statement::new(
-                            6000,
+                            ident.lineno as u64/* ffs */,
                             StatementVariant::Invoke(StringChunk::new(name.clone())),
                         ),
                     ))
@@ -266,10 +268,11 @@ impl AstGen {
     fn expect_consume(&self, i: usize, expect: TokenData, e: ErrorCat) -> Result<usize, Error> {
         Ok(self.expect_consume_f(i, |d| d == &expect, e)?.0)
     }
+    fn expect_consume_t_ex(&self, i: usize, expect: TokenData) -> Result<(usize, &Token), Error> {
+        self.expect_consume_f(i, |d| d == &expect, ErrorCat::ExpectedToken(expect.clone()))
+    }
     fn expect_consume_t(&self, i: usize, expect: TokenData) -> Result<usize, Error> {
-        Ok(self
-            .expect_consume_f(i, |d| d == &expect, ErrorCat::ExpectedToken(expect.clone()))?
-            .0)
+        self.expect_consume_t_ex(i, expect).map(|(i, _)| i)
     }
 
     fn get(&self, i: usize) -> Option<&Token> {
