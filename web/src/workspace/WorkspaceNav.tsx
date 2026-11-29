@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, ListIcon, Logo, PlayIcon, StopIcon } from '../components/icons'
+import { ChevronLeft, ChevronRight, ListIcon, Logo, PlayIcon, SettingsIcon, StopIcon } from '../components/icons'
 import { neighbours, type Problem } from '../problems'
 
 interface Props {
@@ -54,6 +54,9 @@ export function WorkspaceNav({ problem, running, compact, onRun, onStop }: Props
         </>
       )}
       <div className="absolute left-1/2 -translate-x-1/2">{runGroup}</div>
+      <Link to="/settings" className={`${iconButton} ml-auto`} aria-label="Settings" title="Settings">
+        <SettingsIcon className="size-[18px]" />
+      </Link>
     </header>
   )
 }

@@ -2,6 +2,13 @@ import { Link, NavLink } from 'react-router-dom'
 import { SITE_NAME } from '../config'
 import { Logo } from './icons'
 
+const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+  `relative flex h-full items-center text-[15px] ${
+    isActive
+      ? 'text-label-1 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-t after:bg-label-1'
+      : 'text-label-2 hover:text-label-1'
+  }`
+
 export function SiteNav() {
   return (
     <header className="sticky top-0 z-10 h-[50px] border-b border-divider bg-layer-nav">
@@ -10,18 +17,11 @@ export function SiteNav() {
           <Logo className="size-[22px]" />
           <span className="text-lg font-medium tracking-tight text-label-1">{SITE_NAME}</span>
         </Link>
-        <NavLink
-          to="/"
-          end
-          className={({ isActive }) =>
-            `relative flex h-full items-center text-[15px] ${
-              isActive
-                ? 'text-label-1 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-t after:bg-label-1'
-                : 'text-label-2 hover:text-label-1'
-            }`
-          }
-        >
+        <NavLink to="/" end className={navLinkClass}>
           Problems
+        </NavLink>
+        <NavLink to="/settings" className={navLinkClass}>
+          Settings
         </NavLink>
       </nav>
     </header>

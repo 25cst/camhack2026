@@ -10,7 +10,7 @@ import { language as def, type Word } from './definition'
 
 interface TokenState {
   depth: number
-  /** The previous token was INVOKE, so the next identifier is a procedure. */
+  /** The previous token was `invoke`, so the next identifier is a procedure. */
   expectProcedure: boolean
 }
 
@@ -36,7 +36,7 @@ const streamLanguage = StreamLanguage.define<TokenState>({
     if (stream.match(/^[A-Za-z_]\w*/)) {
       const word = stream.current()
       const expectProcedure = state.expectProcedure
-      state.expectProcedure = word === 'INVOKE'
+      state.expectProcedure = word === 'invoke'
       if (statementWords.has(word)) return 'keyword'
       if (controlWords.has(word)) return 'controlKeyword'
       if (builtinWords.has(word)) return 'variableName.special'
@@ -88,9 +88,9 @@ function definedProcedures(state: EditorState): string[] {
 
 /**
  * Grammar-position-aware suggestions:
- *   after INVOKE         → procedure names
- *   start of a line      → statements, control flow, procedure definitions
- *   anywhere else        → expression values (RECV, REG)
+ *   after invoke         → procedure names
+ *   start of a line      → statements, control flow, `reg =`, procedure definitions
+ *   anywhere else        → expression values (recv, reg)
  */
 function complete(ctx: CompletionContext): CompletionResult | null {
   const node = syntaxTree(ctx.state).resolveInner(ctx.pos, -1)
@@ -111,6 +111,7 @@ function complete(ctx: CompletionContext): CompletionResult | null {
     options = [
       ...def.statements.map((w) => toCompletion(w, 'keyword', 2)),
       ...def.control.map((w) => toCompletion(w, 'keyword', 1)),
+      snippetCompletion('reg = ${}', { label: 'reg', detail: 'assign', type: 'keyword', boost: 2 }),
       ...def.specialProcedures.filter((w) => !defined.has(w.label)).map((w) => toCompletion(w, 'function')),
     ]
   } else {

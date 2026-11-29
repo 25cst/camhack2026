@@ -2,6 +2,7 @@
 
 import { loadEngine } from './engines'
 import { EngineUnavailableError } from './engines/types'
+import { fakeResponse, isFake, type NetworkSettings } from './network'
 import type { CaseStatus, RunRequest, WorkerEvent } from './protocol'
 
 // The project is typed against the DOM lib; describe just what we use of the
@@ -22,9 +23,11 @@ let currentCase = -1
 
 /**
  * Wrap the worker's global fetch so every request the program makes (SEND →
- * reqwest → fetch) is reported to the network log.
+ * reqwest → fetch) is reported to the network log, and route it to the fake
+ * network when the settings (or the URL's scheme) say so. An engine's own
+ * `fakeFetch` takes precedence over both.
  */
-function instrumentFetch(fake?: (request: Request) => Promise<Response>) {
+function instrumentFetch(network: NetworkSettings, engineFetch?: (request: Request) => Promise<Response>) {
   const realFetch = scope.fetch.bind(scope)
   let nextId = 1
   scope.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -33,7 +36,14 @@ function instrumentFetch(fake?: (request: Request) => Promise<Response>) {
     post({ type: 'request', case: currentCase, id, method: request.method, url: request.url })
     const started = performance.now()
     try {
-      const response = await (fake ? fake(request) : realFetch(request))
+      const url = new URL(request.url)
+      const response = await (engineFetch
+        ? engineFetch(request)
+        : isFake(url, network)
+          ? fakeResponse(url, network)
+          : realFetch(request))
+      // Responses made in JS have an empty url, which reqwest refuses to parse.
+      if (!response.url) Object.defineProperty(response, 'url', { value: request.url })
       let body = await response.clone().text()
       if (body.length > MAX_BODY_CHARS) body = body.slice(0, MAX_BODY_CHARS) + '\n… (truncated)'
       post({ type: 'response', id, status: response.status, body, durationMs: performance.now() - started })
@@ -56,7 +66,8 @@ function sameOutput(output: string, expected: string): boolean {
 
 async function run(request: RunRequest) {
   const engine = await loadEngine(request.engine)
-  instrumentFetch(engine.fakeFetch)
+  await engine.init?.()
+  instrumentFetch(request.network, engine.fakeFetch)
 
   const compiled = await engine.compile(request.source)
   post({ type: 'diagnostics', diagnostics: compiled.diagnostics })

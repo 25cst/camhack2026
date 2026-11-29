@@ -1,24 +1,24 @@
-## Approach: Receive and send
+## Approach: Receive and print
 
 ### Intuition
 
 `on_message` runs once for every message in the queue, so the program only has
-to take the message with `RECV` and pass it straight to `SEND`.
+to take the message with `recv` and pass it straight to `print`.
 
 ### Algorithm
 
-1. In `on_message`, evaluate `RECV` to take the next message off the queue.
-2. `SEND` it to the judge.
+1. In `on_message`, evaluate `recv` to take the next message off the queue.
+2. `print` it.
 
 ### Implementation
 
 ```
 on_message {
-    SEND RECV
+    print recv
 }
 ```
 
 ### Complexity Analysis
 
-- Time complexity: `O(n)`, one `SEND` per message.
+- Time complexity: `O(n)`, one `print` per message.
 - Space complexity: `O(1)`, nothing is stored.

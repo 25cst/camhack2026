@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react'
+import type { NetworkSettings } from './network'
 import type { CaseResult, EngineName, RunCase, SourceDiagnostic } from './protocol'
 import { startRun, type RunHandle, type RunnerEvent } from './runner'
 
@@ -145,7 +146,7 @@ export function useRunner(engine: EngineName) {
   const nextRunId = useRef(1)
 
   const run = useCallback(
-    (source: string, cases: RunCase[], timeLimitMs: number) => {
+    (source: string, cases: RunCase[], timeLimitMs: number, network: NetworkSettings) => {
       handle.current?.cancel()
       const runId = nextRunId.current++
       const started = performance.now()
@@ -154,6 +155,7 @@ export function useRunner(engine: EngineName) {
         engine,
         source,
         cases,
+        network,
         timeLimitMs,
         onEvent: (event) => dispatch({ type: 'event', runId, event, elapsedMs: performance.now() - started }),
       })

@@ -1,4 +1,4 @@
-// Send every message back to the judge.
+# Print every message.
 on_message {
 
 }

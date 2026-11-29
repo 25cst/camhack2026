@@ -3,20 +3,20 @@
 ### Intuition
 
 The running sum after message `i` is the running sum after message `i - 1`
-plus message `i`. We only ever need the previous sum, which fits in `REG`.
+plus message `i`. We only ever need the previous sum, which fits in `reg`.
 
 ### Algorithm
 
-1. `REG` starts at `0`.
-2. On every message, `STORE REG + RECV`.
-3. `SEND REG`.
+1. `reg` starts at `0`.
+2. On every message, `reg = reg + recv`.
+3. `print reg`.
 
 ### Implementation
 
 ```
 on_message {
-    STORE REG + RECV
-    SEND REG
+    reg = reg + recv
+    print reg
 }
 ```
 

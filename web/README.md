@@ -3,8 +3,11 @@
 Static problem site: problem list, problem workspace (statement / editor /
 test cases), and a runner that executes code in a Web Worker.
 
+Building, hosting and how runs work: see [../BUILDING.md](../BUILDING.md).
+
 ```sh
 npm install
+npm run build:wasm # compile ../runtime to wasm (needs wasm-pack)
 npm run dev        # http://localhost:5173
 npm run build      # static site in dist/ (BASE_PATH=/sub/path/ for sub-path hosting)
 npm run lint
@@ -16,24 +19,26 @@ npm run lint
 problems/<slug>/          problem content: markdown + tests (see problems/README.md)
 src/
   problems/               loads problems/ at build time
-  pages/                  problem list, problem workspace
+  pages/                  problem list, problem workspace, settings
   workspace/              workspace panels (nav, description, code, console tabs)
   editor/
-    CodeEditor.tsx        CodeMirror 6 wrapper (diagnostics → red squiggles)
+    CodeEditor.tsx        CodeMirror 6 wrapper (live syntax check + run diagnostics → squiggles)
     theme.ts              dark theme + syntax colours
-    language/definition.ts  keywords and completion rules (placeholder syntax)
+    language/definition.ts  keywords and completion rules
   runner/
     protocol.ts           page ⇄ worker messages
     runner.ts             fresh worker per run, per-case time limit, cancel
-    worker.ts             compile → run each case → judge; logs fetch() for the Network tab
-    engines/wasm.ts       the real runtime goes here (stub until wasm-pack output exists)
+    worker.ts             compile → run each case → judge; routes and logs fetch()
+    network.ts            network settings + the fake network
+    wasmRuntime.ts        loads ../runtime/pkg, turns parse errors into diagnostics
+    engines/wasm.ts       the real runtime
     engines/mock.ts       fake engine for UI work
 ```
 
 ## Running code
 
-Run is wired end to end, but the real engine (`engines/wasm.ts`) reports
-"Runtime Unavailable" until the Rust runtime is compiled to wasm.
+Run uses the Rust runtime compiled to wasm. Without `npm run build:wasm` it
+reports "Runtime Unavailable".
 
 Add `?engine=mock` to a problem URL to use the fake engine. It echoes the
 input messages through `fetch`, so Echo passes and the others fail, and

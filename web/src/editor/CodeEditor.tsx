@@ -1,7 +1,7 @@
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language'
-import { lintGutter, lintKeymap, setDiagnostics, type Diagnostic } from '@codemirror/lint'
+import { forEachDiagnostic, lintGutter, linter, lintKeymap, setDiagnostics, type Diagnostic } from '@codemirror/lint'
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
 import { EditorState, Prec, type Text } from '@codemirror/state'
 import {
@@ -15,6 +15,7 @@ import {
 } from '@codemirror/view'
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import type { SourceDiagnostic } from '../runner/protocol'
+import { checkSource, loadRuntime } from '../runner/wasmRuntime'
 import { languageSupport } from './language'
 import { darkTheme } from './theme'
 
@@ -27,8 +28,11 @@ export interface EditorHandle {
 interface Props {
   /** Read once when the editor mounts; the editor owns the document after that. */
   initialValue: () => string
+  /** From the last run; replaced by the live syntax check on the next edit. */
   diagnostics: SourceDiagnostic[]
   onChange(value: string): void
+  /** Called when the number of diagnostics shown in the editor changes. */
+  onDiagnostics(errors: number, warnings: number): void
   onCursor(line: number, column: number): void
   onRun(): void
   ref?: Ref<EditorHandle>
@@ -48,12 +52,36 @@ function toDiagnostics(doc: Text, items: SourceDiagnostic[]): Diagnostic[] {
     })
 }
 
-export function CodeEditor({ initialValue, diagnostics, onChange, onCursor, onRun, ref }: Props) {
+/** Syntax errors as you type, from the runtime's own parser (if it's built). */
+const syntaxCheck = linter(
+  async (view) => {
+    let rt
+    try {
+      rt = await loadRuntime()
+    } catch {
+      return []
+    }
+    return toDiagnostics(view.state.doc, checkSource(rt, view.state.doc.toString()))
+  },
+  { delay: 300 },
+)
+
+function countDiagnostics(state: EditorState): [number, number] {
+  let errors = 0
+  let warnings = 0
+  forEachDiagnostic(state, (d) => {
+    if (d.severity === 'error') errors++
+    else if (d.severity === 'warning') warnings++
+  })
+  return [errors, warnings]
+}
+
+export function CodeEditor({ initialValue, diagnostics, onChange, onDiagnostics, onCursor, onRun, ref }: Props) {
   const parent = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
-  const callbacks = useRef({ onChange, onCursor, onRun })
+  const callbacks = useRef({ onChange, onDiagnostics, onCursor, onRun })
   useEffect(() => {
-    callbacks.current = { onChange, onCursor, onRun }
+    callbacks.current = { onChange, onDiagnostics, onCursor, onRun }
   })
 
   useEffect(() => {
@@ -63,6 +91,7 @@ export function CodeEditor({ initialValue, diagnostics, onChange, onCursor, onRu
         { key: "Mod-'", run: () => (callbacks.current.onRun(), true) },
       ]),
     )
+    let counts = '0,0'
     const v = new EditorView({
       parent: parent.current!,
       state: EditorState.create({
@@ -71,6 +100,7 @@ export function CodeEditor({ initialValue, diagnostics, onChange, onCursor, onRu
           runKeys,
           lineNumbers(),
           foldGutter(),
+          syntaxCheck,
           lintGutter(),
           highlightActiveLineGutter(),
           highlightActiveLine(),
@@ -99,6 +129,11 @@ export function CodeEditor({ initialValue, diagnostics, onChange, onCursor, onRu
           EditorView.contentAttributes.of({ autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) callbacks.current.onChange(update.state.doc.toString())
+            const [errors, warnings] = countDiagnostics(update.state)
+            if (`${errors},${warnings}` !== counts) {
+              counts = `${errors},${warnings}`
+              callbacks.current.onDiagnostics(errors, warnings)
+            }
             if (update.docChanged || update.selectionSet) {
               const head = update.state.selection.main.head
               const line = update.state.doc.lineAt(head)

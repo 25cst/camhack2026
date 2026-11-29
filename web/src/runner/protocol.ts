@@ -3,6 +3,8 @@
 // One worker is spawned per run and terminated afterwards, so every run gets
 // a clean runtime and a hung program can always be killed (see runner.ts).
 
+import type { NetworkSettings } from './network'
+
 /** Which engine the worker should use. `wasm` is the real runtime. */
 export type EngineName = 'wasm' | 'mock'
 
@@ -18,6 +20,7 @@ export interface RunRequest {
   engine: EngineName
   source: string
   cases: RunCase[]
+  network: NetworkSettings
 }
 
 /** A problem in the source. Lines and columns are 1-based. */

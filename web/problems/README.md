@@ -42,14 +42,15 @@ Follow the LeetCode conventions so it renders the same way:
 {
   "params": ["messages"],
   "cases": [
-    { "inputs": { "messages": "[1,2,3]" }, "expected": "[1,2,3]" }
+    { "inputs": { "messages": "[1,2,3]" }, "expected": "1\n2\n3" }
   ]
 }
 ```
 
 `params` are the labelled input boxes in the Testcase tab (`messages =`).
-Values are passed to the runtime as strings, and the program's output is
+`messages` is a JSON array of integers, put on the program's message queue
+before `on_start` runs. The program's output is one line per `print`, and is
 compared to `expected` after trimming whitespace.
 
-> The three problems in this folder are placeholder content written before the
-> language syntax was designed; rewrite them once it is.
+> `print` isn't in the runtime yet, so the editorial solutions don't parse and
+> every case fails until it is.

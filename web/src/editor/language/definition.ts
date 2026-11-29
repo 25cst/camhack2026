@@ -1,10 +1,8 @@
 // Highlighting and completion rules for the editor.
 //
-// PLACEHOLDER: the language syntax hasn't been designed yet. These rules are
-// guessed from the runtime's AST (runtime/src/definitions.rs) so the editor
-// has something to show. Edit this file as the syntax firms up; once there is
-// a real grammar, swap the tokenizer in ./index.ts for a Lezer grammar and keep
-// the completion metadata.
+// Follows the parser in runtime/src/parser/. Once there is a real grammar,
+// swap the tokenizer in ./index.ts for a Lezer grammar and keep the completion
+// metadata.
 
 export interface Word {
   label: string
@@ -37,31 +35,39 @@ export interface LanguageDefinition {
 
 export const language: LanguageDefinition = {
   name: 'Lang',
-  lineComment: '//',
+  lineComment: '#',
 
   statements: [
-    { label: 'STORE', detail: 'statement', info: 'STORE <number>\n\nWrite a value to the register.' },
     {
-      label: 'SEND',
+      label: 'send',
       detail: 'statement',
-      info: 'SEND <string>\n\nHTTP GET the URL. The response body is parsed as a number.',
+      info: 'send <string>\n\nGET the URL. The reply, a number, arrives later as a message.\nParts are joined with `..`: send "http://example.com/?n=" .. reg',
     },
-    { label: 'INVOKE', detail: 'statement', info: 'INVOKE <procedure>\n\nRun another procedure.' },
+    {
+      label: 'print',
+      detail: 'statement',
+      info: 'print <string>\n\nWrite one line of output, which is what the judge checks.\nParts are joined with `..`: print "sum: " .. reg',
+    },
+    { label: 'invoke', detail: 'statement', info: 'invoke <procedure>\n\nRun another procedure.' },
   ],
 
   control: [
     {
-      label: 'IF',
+      label: 'if',
       detail: 'statement',
-      info: 'IF <condition> { ... }\n\nRun the block when the condition is non-zero.',
-      snippet: 'IF ${condition} {\n\t${}\n}',
+      info: 'if <condition> { ... }\n\nRun the block when the condition is non-zero.',
+      snippet: 'if ${condition} {\n\t${}\n}',
     },
-    { label: 'ELSE', detail: 'keyword', snippet: 'ELSE {\n\t${}\n}' },
+    { label: 'else', detail: 'keyword', snippet: 'else {\n\t${}\n}' },
   ],
 
   builtins: [
-    { label: 'RECV', detail: 'number', info: 'Take the next message from the queue, waiting if it is empty.' },
-    { label: 'REG', detail: 'number', info: 'The value currently in the register.' },
+    { label: 'recv', detail: 'number', info: 'Take the next message from the queue, waiting if it is empty.' },
+    {
+      label: 'reg',
+      detail: 'number',
+      info: 'The register. Read it in an expression, or write it with `reg = <number>`.',
+    },
   ],
 
   specialProcedures: [
@@ -80,6 +86,6 @@ export const language: LanguageDefinition = {
   ],
 
   procedureDefinition: /^\s*([A-Za-z_]\w*)\s*\{/,
-  procedureReference: /\bINVOKE\s+\w*$/,
-  operators: /^(?:\+\+|<<|>>|==|!=|<=|>=|&&|\|\||[-+*/%&|^~!<>=])/,
+  procedureReference: /\binvoke\s+\w*$/,
+  operators: /^(?:\.\.|==|!=|<=|>=|[-+*/<>=])/,
 }

@@ -1,42 +1,52 @@
+import { checkSource, loadRuntime, RuntimeMissingError } from '../wasmRuntime'
 import { EngineUnavailableError, type Engine } from './types'
 
 // The real engine: the Rust runtime (../../../../runtime) compiled to wasm.
 //
-// Nothing to load yet. Once `wasm-pack build --target web` produces
-// runtime/pkg, this file becomes roughly:
-//
-//   import init, { Runtime } from '../../../../runtime/pkg/runtime.js'
-//
-//   const ready = init()
-//
-//   export const wasmEngine: Engine = {
-//     async compile(source) {
-//       await ready
-//       try {
-//         return { program: source, diagnostics: [] }   // or a parsed handle
-//       } catch (e) {
-//         return { program: null, diagnostics: toDiagnostics(e), error: String(e) }
-//       }
-//     },
-//     async runCase(source, inputs) {
-//       const rt = new Runtime(source as string)
-//       for (const m of JSON.parse(inputs.messages)) await rt.send(m)
-//       await rt.execute()
-//       return collectOutput()   // however the judge ends up reading output
-//     },
-//   }
+// Each test case's `messages` are put on the program's queue before it starts,
+// and its output is what it printed, one line per `print`.
 //
 // SEND inside the runtime goes through reqwest → the worker's global `fetch`,
-// which worker.ts wraps, so the network log works without Rust changes.
+// which worker.ts wraps for the network log and the fake network.
 
-const message =
-  'The runtime has not been compiled to WebAssembly yet, so code cannot be run in the browser.'
+async function runtime() {
+  try {
+    return await loadRuntime()
+  } catch (e) {
+    if (e instanceof RuntimeMissingError) throw new EngineUnavailableError(e.message)
+    throw e
+  }
+}
+
+/** Parse the `messages` input, e.g. `[1, -2, 3]`, without losing i64 precision. */
+function parseMessages(raw: string): BigInt64Array {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new Error(`Could not parse input ${JSON.stringify(raw)} as JSON`)
+  }
+  if (!Array.isArray(parsed) || !parsed.every((m) => Number.isInteger(m))) {
+    throw new Error('Input must be an array of integers')
+  }
+  return BigInt64Array.from(raw.match(/-?\d+/g) ?? [], (m) => BigInt.asIntN(64, BigInt(m)))
+}
 
 export const wasmEngine: Engine = {
-  async compile() {
-    throw new EngineUnavailableError(message)
+  async init() {
+    await runtime()
   },
-  async runCase() {
-    throw new EngineUnavailableError(message)
+
+  async compile(source) {
+    const diagnostics = checkSource(await runtime(), source)
+    if (diagnostics.length === 0) return { program: source, diagnostics }
+    const [first] = diagnostics
+    return { program: null, diagnostics, error: `Line ${first.line}: ${first.message}` }
+  },
+
+  async runCase(program, inputs) {
+    const rt = await runtime()
+    const messages = parseMessages(inputs.messages ?? Object.values(inputs)[0] ?? '[]')
+    return await rt.run(program as string, messages)
   },
 }

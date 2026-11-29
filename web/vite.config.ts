@@ -27,8 +27,10 @@ export default defineConfig({
   // Set BASE_PATH=/repo-name/ when hosting under a sub-path.
   base: process.env.BASE_PATH ?? '/',
   plugins: [react(), tailwindcss(), spaFallback()],
-  // ES workers so the runner worker can `import` the wasm-pack output later.
+  // ES workers so the runner worker can `import` the wasm-pack output.
   worker: { format: 'es' },
+  // The wasm build lives in ../runtime/pkg, outside this folder.
+  server: { fs: { allow: ['..'] } },
   // The workspace chunk is mostly CodeMirror and is lazy-loaded.
   build: { chunkSizeWarningLimit: 800 },
 })

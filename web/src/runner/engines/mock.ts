@@ -59,7 +59,7 @@ export const mockEngine: Engine = {
       const response = await fetch(`${JUDGE}?value=${encodeURIComponent(String(m))}`)
       sent.push(Number(await response.text()))
     }
-    return JSON.stringify(sent)
+    return sent.join('\n')
   },
 
   async fakeFetch(request) {

@@ -14,6 +14,7 @@ import type { EditorHandle } from '../editor/CodeEditor'
 import { useIsMobile } from '../lib/useMediaQuery'
 import { keys, load, remove, save } from '../lib/storage'
 import { getProblem, type Problem } from '../problems'
+import { loadNetworkSettings } from '../runner/network'
 import { engineFromUrl } from '../runner/runner'
 import { useRunner } from '../runner/useRunner'
 import { CodePane } from '../workspace/CodePane'
@@ -142,6 +143,7 @@ function Workspace({ problem }: { problem: Problem }) {
       code.current,
       cases.map((inputs) => ({ inputs, expected: expectedFor(inputs) })),
       problem.timeLimitMs,
+      loadNetworkSettings(),
     )
     setConsoleTab('result')
     if (isMobile) setMobilePane('console')

@@ -13,12 +13,17 @@ export interface CompileResult {
  * hang: the page enforces time limits by terminating the worker.
  */
 export interface Engine {
+  /**
+   * Load anything the engine needs (e.g. the wasm binary). Called before the
+   * worker wraps `fetch`, so these downloads skip the fake network and the log.
+   */
+  init?(): Promise<void>
   compile(source: string): Promise<CompileResult>
   /** Run one test case and return its output. Throw to report a runtime error. */
   runCase(program: unknown, inputs: Record<string, string>): Promise<string>
   /**
-   * Answer the program's HTTP requests locally instead of hitting the network.
-   * Requests still show up in the network log.
+   * Answer the program's HTTP requests locally, overriding the network
+   * settings. Requests still show up in the network log.
    */
   fakeFetch?: (request: Request) => Promise<Response>
 }

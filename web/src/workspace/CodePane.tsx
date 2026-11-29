@@ -1,4 +1,4 @@
-import type { Ref } from 'react'
+import { useState, type Ref } from 'react'
 import { ResetIcon } from '../components/icons'
 import { CodeEditor, type EditorHandle } from '../editor/CodeEditor'
 import type { SourceDiagnostic } from '../runner/protocol'
@@ -17,8 +17,7 @@ interface Props {
 
 /** Toolbar + editor + status bar. The panel header is rendered by the layout. */
 export function CodePane({ initialCode, saved, cursor, diagnostics, editorRef, onChange, onCursor, onReset, onRun }: Props) {
-  const errors = diagnostics.filter((d) => d.severity === 'error').length
-  const warnings = diagnostics.filter((d) => d.severity === 'warning').length
+  const [[errors, warnings], setCounts] = useState([0, 0])
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -44,6 +43,7 @@ export function CodePane({ initialCode, saved, cursor, diagnostics, editorRef, o
           initialValue={initialCode}
           diagnostics={diagnostics}
           onChange={onChange}
+          onDiagnostics={(e, w) => setCounts([e, w])}
           onCursor={onCursor}
           onRun={onRun}
         />

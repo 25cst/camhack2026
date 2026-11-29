@@ -1,5 +1,5 @@
 on_start {
-    STORE 0
+    reg = 0
 }
 
 on_message {
