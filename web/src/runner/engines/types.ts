@@ -1,4 +1,4 @@
-import type { SourceDiagnostic } from '../protocol'
+import type { SourceDiagnostic, SourceFile } from '../protocol'
 
 export interface CompileResult {
   /** Engine-specific handle passed back to runCase; null if compilation failed. */
@@ -6,6 +6,14 @@ export interface CompileResult {
   diagnostics: SourceDiagnostic[]
   /** Set when the source can't be run; shown as "Compile Error". */
   error?: string
+}
+
+export interface RunContext {
+  /**
+   * Which file is running, if the engine knows. Requests to the diagram
+   * (any fetch to http://diagram/...) are attributed to it.
+   */
+  setNode(file: string | null): void
 }
 
 /**
@@ -18,14 +26,10 @@ export interface Engine {
    * worker wraps `fetch`, so these downloads skip the fake network and the log.
    */
   init?(): Promise<void>
-  compile(source: string): Promise<CompileResult>
+  /** The program is every file together; diagnostics name the file they're in. */
+  compile(files: SourceFile[]): Promise<CompileResult>
   /** Run one test case and return its output. Throw to report a runtime error. */
-  runCase(program: unknown, inputs: Record<string, string>): Promise<string>
-  /**
-   * Answer the program's HTTP requests locally, overriding the network
-   * settings. Requests still show up in the network log.
-   */
-  fakeFetch?: (request: Request) => Promise<Response>
+  runCase(program: unknown, inputs: Record<string, string>, context: RunContext): Promise<string>
 }
 
 /** Thrown when the engine can't run anything at all (e.g. wasm not built). */

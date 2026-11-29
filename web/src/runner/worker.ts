@@ -1,5 +1,9 @@
 // Runs one submission against its test cases, then gets terminated by the page.
 
+import { DIAGRAM_HOST } from '../diagram/api'
+import { diagramLoader } from '../diagram/scripts'
+import { errorMessage } from '../lib/errorMessage'
+import { createDiagramHost, type DiagramHost } from './diagramHost'
 import { loadEngine } from './engines'
 import { EngineUnavailableError } from './engines/types'
 import { fakeResponse, usesFakeNetwork, type NetworkSettings } from './network'
@@ -20,17 +24,21 @@ const post = (event: WorkerEvent) => scope.postMessage(event)
 
 /** Index of the test case currently running, for tagging network requests. */
 let currentCase = -1
+/** The file running, if the engine says; diagram requests are attributed to it. */
+let currentNode: string | null = null
+let diagram: DiagramHost = createDiagramHost(null, post)
 
 type Fetcher = (request: Request) => Promise<Response>
 
 /**
- * Where a request goes: the engine's own `fakeFetch` if it has one, else the
- * fake or real network as the settings (and the URL's scheme) say.
+ * Where a request goes: http://diagram/ to the problem's diagram script, else
+ * the fake or real network as the settings (and the URL's scheme) say.
  */
-async function route(request: Request, network: NetworkSettings, realFetch: Fetcher, engineFetch?: Fetcher) {
-  if (engineFetch) return engineFetch(request)
+async function route(request: Request, network: NetworkSettings, realFetch: Fetcher) {
   const url = new URL(request.url)
-  const response = await (usesFakeNetwork(url, network) ? fakeResponse(url, network) : realFetch(request))
+  let response: Response
+  if (url.host === DIAGRAM_HOST) response = diagram.answer(request, currentNode)
+  else response = await (usesFakeNetwork(url, network) ? fakeResponse(url, network) : realFetch(request))
   // Responses made in JS have an empty url, which reqwest refuses to parse.
   if (!response.url) Object.defineProperty(response, 'url', { value: request.url })
   return response
@@ -40,7 +48,7 @@ async function route(request: Request, network: NetworkSettings, realFetch: Fetc
  * Wrap the worker's global fetch so every request the program makes (SEND →
  * reqwest → fetch) is routed (see `route`) and reported to the network log.
  */
-function instrumentFetch(network: NetworkSettings, engineFetch?: Fetcher) {
+function instrumentFetch(network: NetworkSettings) {
   const realFetch: Fetcher = scope.fetch.bind(scope)
   let nextId = 1
   scope.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -49,7 +57,7 @@ function instrumentFetch(network: NetworkSettings, engineFetch?: Fetcher) {
     post({ type: 'request', case: currentCase, id, method: request.method, url: request.url })
     const started = performance.now()
     try {
-      const response = await route(request, network, realFetch, engineFetch)
+      const response = await route(request, network, realFetch)
       let body = await response.clone().text()
       if (body.length > MAX_BODY_CHARS) body = body.slice(0, MAX_BODY_CHARS) + '\n… (truncated)'
       post({ type: 'response', id, status: response.status, body, durationMs: performance.now() - started })
@@ -61,24 +69,26 @@ function instrumentFetch(network: NetworkSettings, engineFetch?: Fetcher) {
   }
 }
 
-/**
- * Compare as JSON when both sides parse (so `[1, 2]` == `[1,2]`), else as
- * trimmed text with normalised line endings.
- */
-function sameOutput(output: string, expected: string): boolean {
-  try {
-    return JSON.stringify(JSON.parse(output)) === JSON.stringify(JSON.parse(expected))
-  } catch {
-    return output.trim().replace(/\r\n/g, '\n') === expected.trim().replace(/\r\n/g, '\n')
-  }
-}
+/** Printed output, ignoring trailing spaces on each line and blank lines at either end. */
+const normalise = (text: string) =>
+  text
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .trim()
+
+/** The program's printed output against the expected output, line by line. */
+const sameOutput = (output: string, expected: string) => normalise(output) === normalise(expected)
 
 async function run(request: RunRequest) {
   const engine = await loadEngine(request.engine)
+  const loadDiagram = diagramLoader(request.problem)
+  diagram = createDiagramHost(loadDiagram ? await loadDiagram() : null, post)
   await engine.init?.()
-  instrumentFetch(request.network, engine.fakeFetch)
+  instrumentFetch(request.network)
 
-  const compiled = await engine.compile(request.source)
+  const compiled = await engine.compile(request.files)
   post({ type: 'diagnostics', diagnostics: compiled.diagnostics })
   if (compiled.error !== undefined || compiled.program === null) {
     post({ type: 'compile-error', message: compiled.error ?? 'Compilation failed' })
@@ -87,19 +97,23 @@ async function run(request: RunRequest) {
 
   for (const [i, testCase] of request.cases.entries()) {
     currentCase = i
+    currentNode = null
     post({ type: 'case-start', case: i })
+    diagram.startCase(i, request.files, testCase.inputs)
     const started = performance.now()
     let status: CaseStatus
     let output: string | null = null
     let error: string | undefined
     try {
-      output = await engine.runCase(compiled.program, testCase.inputs)
+      output = await engine.runCase(compiled.program, testCase.inputs, {
+        setNode: (file) => (currentNode = file),
+      })
       if (testCase.expected === null) status = 'finished'
       else status = sameOutput(output, testCase.expected) ? 'passed' : 'failed'
     } catch (e) {
       if (e instanceof EngineUnavailableError) throw e
       status = 'error'
-      error = e instanceof Error ? e.message : String(e)
+      error = errorMessage(e)
     }
     post({
       type: 'case-end',
@@ -119,7 +133,7 @@ scope.onmessage = async ({ data }: MessageEvent<RunRequest>) => {
     post({
       type: 'fatal',
       reason: unavailable ? 'unavailable' : 'internal',
-      message: e instanceof Error ? e.message : String(e),
+      message: errorMessage(e),
     })
   }
 }

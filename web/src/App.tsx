@@ -1,14 +1,18 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { ProblemListPage } from './pages/ProblemListPage'
 import { SettingsPage } from './pages/SettingsPage'
 
-// The workspace pulls in CodeMirror; keep it out of the problem list's bundle.
+// The workspace pulls in CodeMirror and Learn pulls in the markdown renderer;
+// keep both out of the problem list's bundle.
 const ProblemPage = lazy(() => import('./pages/ProblemPage').then((m) => ({ default: m.ProblemPage })))
+const LearnPage = lazy(() => import('./pages/LearnPage').then((m) => ({ default: m.LearnPage })))
 
 function ProblemRedirect() {
   const { slug } = useParams()
-  return <Navigate to={`/problems/${slug}/description`} replace />
+  // Keep the query string, e.g. ?engine=mock.
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: `/problems/${slug}/description`, search }} replace />
 }
 
 export default function App() {
@@ -16,7 +20,8 @@ export default function App() {
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <Suspense fallback={<div className="h-full bg-layer-0" />}>
         <Routes>
-          <Route path="/" element={<ProblemListPage />} />
+          <Route path="/" element={<LearnPage />} />
+          <Route path="/problems" element={<ProblemListPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/problems/:slug" element={<ProblemRedirect />} />
           <Route path="/problems/:slug/:tab" element={<ProblemPage />} />

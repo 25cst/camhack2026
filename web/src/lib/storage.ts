@@ -1,36 +1,37 @@
-// localStorage can be missing or throw (private mode, blocked storage), so
-// every access is guarded and the site works without it.
+// Per-browser persistence in localStorage. Every access is wrapped because
+// storage can be unavailable (private windows, blocked site data).
 
 const PREFIX = 'camhack:'
 
+export const keys = {
+  /** Edited files for a problem: Record<file name, contents>. */
+  files: (slug: string) => `${PREFIX}files:${slug}`,
+  cases: (slug: string) => `${PREFIX}cases:${slug}`,
+  solved: (slug: string) => `${PREFIX}solved:${slug}`,
+  networkSettings: `${PREFIX}settings:network`,
+}
+
 export function load<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(PREFIX + key)
+    const raw = localStorage.getItem(key)
     return raw === null ? fallback : (JSON.parse(raw) as T)
   } catch {
     return fallback
   }
 }
 
-export function save(key: string, value: unknown): void {
+export function save(key: string, value: unknown) {
   try {
-    localStorage.setItem(PREFIX + key, JSON.stringify(value))
+    localStorage.setItem(key, JSON.stringify(value))
   } catch {
-    // ignore
+    // Quota exceeded or storage blocked: the edit just isn't persisted.
   }
 }
 
-export function remove(key: string): void {
+export function remove(key: string) {
   try {
-    localStorage.removeItem(PREFIX + key)
+    localStorage.removeItem(key)
   } catch {
     // ignore
   }
-}
-
-export const keys = {
-  code: (slug: string) => `code:${slug}`,
-  cases: (slug: string) => `cases:${slug}`,
-  solved: (slug: string) => `solved:${slug}`,
-  networkSettings: 'settings:network',
 }

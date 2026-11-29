@@ -1,13 +1,15 @@
+import type { SourceFile } from '../protocol'
 import { checkSource, describeRuntimeError, loadRuntime, RuntimeMissingError } from '../wasmRuntime'
 import { EngineUnavailableError, type Engine } from './types'
 
 // The real engine: the Rust runtime (../../../../runtime) compiled to wasm.
 //
-// Each test case's `messages` are put on the program's queue before it starts,
-// and its output is what it printed, one line per `print`.
+// Every file is its own program (a node). For each test case, each node in
+// file-name order gets the case's `messages` on its queue and runs; the output
+// is everything the nodes printed, one line per `print`.
 //
 // SEND inside the runtime goes through reqwest → the worker's global `fetch`,
-// which worker.ts wraps for the network log and the fake network.
+// which worker.ts wraps for the network log, the diagram and the fake network.
 
 async function runtime() {
   try {
@@ -37,22 +39,32 @@ export const wasmEngine: Engine = {
     await runtime()
   },
 
-  async compile(source) {
-    const diagnostics = checkSource(await runtime(), source)
-    if (diagnostics.length === 0) return { program: source, diagnostics }
+  async compile(files) {
+    const rt = await runtime()
+    const diagnostics = files.flatMap((file) => checkSource(rt, file))
+    if (diagnostics.length === 0) {
+      return { program: [...files].sort((a, b) => a.name.localeCompare(b.name)), diagnostics }
+    }
     const [first] = diagnostics
-    return { program: null, diagnostics, error: `Line ${first.line}: ${first.message}` }
+    return { program: null, diagnostics, error: `${first.file}, line ${first.line}: ${first.message}` }
   },
 
-  async runCase(program, inputs) {
+  async runCase(program, inputs, { setNode }) {
     const rt = await runtime()
     const messages = parseMessages(inputs.messages ?? Object.values(inputs)[0] ?? '[]')
-    try {
-      return await rt.run(program as string, messages)
-    } catch (e) {
-      // Runtime errors arrive as strings; anything else (e.g. a wasm trap) is unexpected.
-      if (typeof e === 'string') throw new Error(describeRuntimeError(e))
-      throw e
+    const output: string[] = []
+    for (const file of program as SourceFile[]) {
+      setNode(file.name)
+      try {
+        const printed = (await rt.run(file.content, messages)).replace(/\n+$/, '')
+        if (printed) output.push(printed)
+      } catch (e) {
+        // Runtime errors arrive as strings; anything else (e.g. a wasm trap) is unexpected.
+        if (typeof e === 'string') throw new Error(`${file.name}: ${describeRuntimeError(e)}`)
+        throw e
+      }
     }
+    setNode(null)
+    return output.join('\n')
   },
 }

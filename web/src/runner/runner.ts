@@ -1,5 +1,5 @@
 import type { NetworkSettings } from './network'
-import type { EngineName, RunCase, WorkerEvent } from './protocol'
+import type { EngineName, RunCase, SourceFile, WorkerEvent } from './protocol'
 
 export type RunnerEvent =
   | WorkerEvent
@@ -11,7 +11,8 @@ export type RunnerEvent =
 
 export interface RunOptions {
   engine: EngineName
-  source: string
+  problem: string
+  files: SourceFile[]
   cases: RunCase[]
   network: NetworkSettings
   /** Per test case. */
@@ -32,7 +33,7 @@ const TERMINAL = new Set<RunnerEvent['type']>(['done', 'fatal', 'compile-error']
  * Run a submission in a fresh worker. The worker is terminated when the run
  * finishes, times out or is cancelled, which also kills infinite loops.
  */
-export function startRun({ engine, source, cases, network, timeLimitMs, onEvent }: RunOptions): RunHandle {
+export function startRun({ engine, problem, files, cases, network, timeLimitMs, onEvent }: RunOptions): RunHandle {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'runner' })
   let finished = false
   let currentCase: number | null = null
@@ -67,7 +68,7 @@ export function startRun({ engine, source, cases, network, timeLimitMs, onEvent 
   worker.onmessageerror = () => finish({ type: 'crash', message: 'Malformed message from the runner worker.' })
 
   arm(STARTUP_BUDGET_MS, timeLimitMs)
-  worker.postMessage({ type: 'run', engine, source, cases, network })
+  worker.postMessage({ type: 'run', engine, problem, files, cases, network })
 
   return { cancel: () => finish({ type: 'cancelled' }) }
 }

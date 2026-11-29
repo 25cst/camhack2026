@@ -2,7 +2,7 @@
 // Used by the wasm engine inside the runner worker, and by the editor on the
 // main thread to check syntax as you type.
 
-import type { SourceDiagnostic } from './protocol'
+import type { SourceDiagnostic, SourceFile } from './protocol'
 
 /** The parts of runtime/pkg/runtime.js used here. */
 export interface ParseError {
@@ -101,10 +101,11 @@ function position(source: string, offset: number) {
   return { line, column }
 }
 
-export function toDiagnostic(source: string, e: ParseError): SourceDiagnostic {
-  const start = position(source, e.start)
-  const end = position(source, Math.max(e.end, e.start + 1))
+export function toDiagnostic({ name, content }: SourceFile, e: ParseError): SourceDiagnostic {
+  const start = position(content, e.start)
+  const end = position(content, Math.max(e.end, e.start + 1))
   return {
+    file: name,
     severity: 'error',
     message: describeParseError(e.message),
     line: start.line,
@@ -114,13 +115,13 @@ export function toDiagnostic(source: string, e: ParseError): SourceDiagnostic {
   }
 }
 
-/** Parse errors in `source`, or [] if it parses. */
-export function checkSource(rt: RuntimeModule, source: string): SourceDiagnostic[] {
+/** Parse errors in `file`, or [] if it parses. */
+export function checkSource(rt: RuntimeModule, file: SourceFile): SourceDiagnostic[] {
   try {
-    rt.check(source)
+    rt.check(file.content)
     return []
   } catch (e) {
-    if (e instanceof rt.ParseError) return [toDiagnostic(source, e)]
+    if (e instanceof rt.ParseError) return [toDiagnostic(file, e)]
     throw e
   }
 }

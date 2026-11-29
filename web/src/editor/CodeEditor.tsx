@@ -3,7 +3,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language'
 import { forEachDiagnostic, lintGutter, linter, lintKeymap, setDiagnostics, type Diagnostic } from '@codemirror/lint'
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
-import { EditorState, Prec, type Text } from '@codemirror/state'
+import { EditorState, Prec, type Extension, type Text } from '@codemirror/state'
 import {
   drawSelection,
   dropCursor,
@@ -20,19 +20,31 @@ import { languageSupport } from './language'
 import { darkTheme } from './theme'
 
 export interface EditorHandle {
-  /** Replace the whole document (undoable). */
-  setValue(value: string): void
+  /** Replace a file's whole document (undoable, also when it isn't the one shown). */
+  setValue(file: string, value: string): void
+  /** Move a file's document, undo history and all, to a new name. Call before `files` changes. */
+  rename(from: string, to: string): void
   focus(): void
 }
 
+/** Errors and warnings shown in each file. */
+export type DiagnosticCounts = Record<string, { errors: number; warnings: number }>
+
 interface Props {
-  /** Read once when the editor mounts; the editor owns the document after that. */
-  initialValue: () => string
-  /** From the last run; replaced by the live syntax check on the next edit. */
+  /** File names. New ones are seeded with initialValue; removed ones are dropped. */
+  files: string[]
+  /** The file being shown. */
+  active: string
+  /** Read once per file when it first appears; the editor owns the documents after that. */
+  initialValue: (file: string) => string
+  /**
+   * Diagnostics for every file from the last run; each one is shown in the
+   * file it names, until the live syntax check replaces it.
+   */
   diagnostics: SourceDiagnostic[]
-  onChange(value: string): void
-  /** Called when the number of diagnostics shown in the editor changes. */
-  onDiagnostics(errors: number, warnings: number): void
+  onChange(file: string, value: string): void
+  /** Called when the number of diagnostics shown in any file changes. */
+  onDiagnostics(counts: DiagnosticCounts): void
   onCursor(line: number, column: number): void
   onRun(): void
   ref?: Ref<EditorHandle>
@@ -52,36 +64,51 @@ function toDiagnostics(doc: Text, items: SourceDiagnostic[]): Diagnostic[] {
     })
 }
 
-/** Syntax errors as you type, from the runtime's own parser (if it's built). */
-const syntaxCheck = linter(
-  async (view) => {
-    let rt
-    try {
-      rt = await loadRuntime()
-    } catch {
-      return []
-    }
-    return toDiagnostics(view.state.doc, checkSource(rt, view.state.doc.toString()))
-  },
-  { delay: 300 },
-)
-
-function countDiagnostics(state: EditorState): [number, number] {
-  let errors = 0
-  let warnings = 0
-  forEachDiagnostic(state, (d) => {
-    if (d.severity === 'error') errors++
-    else if (d.severity === 'warning') warnings++
-  })
-  return [errors, warnings]
+function countDiagnostics(states: [string, EditorState][]): DiagnosticCounts {
+  const counts: DiagnosticCounts = {}
+  for (const [file, state] of states) {
+    const count = { errors: 0, warnings: 0 }
+    forEachDiagnostic(state, (d) => {
+      if (d.severity === 'error') count.errors++
+      else if (d.severity === 'warning') count.warnings++
+    })
+    counts[file] = count
+  }
+  return counts
 }
 
-export function CodeEditor({ initialValue, diagnostics, onChange, onDiagnostics, onCursor, onRun, ref }: Props) {
+function reportCursor(state: EditorState, onCursor: Props['onCursor']) {
+  const head = state.selection.main.head
+  const line = state.doc.lineAt(head)
+  onCursor(line.number, head - line.from + 1)
+}
+
+/**
+ * One EditorView and one EditorState per file. Switching files swaps the
+ * file's state into the view, so each keeps its own undo history and selection.
+ */
+export function CodeEditor({ files, active, initialValue, diagnostics, onChange, onDiagnostics, onCursor, onRun, ref }: Props) {
   const parent = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
+  /** States of the files that aren't in the view. */
+  const parked = useRef(new Map<string, EditorState>())
+  /** The file whose state is in the view. */
+  const shown = useRef(active)
+  const extensions = useRef<Extension>([])
   const callbacks = useRef({ onChange, onDiagnostics, onCursor, onRun })
   useEffect(() => {
     callbacks.current = { onChange, onDiagnostics, onCursor, onRun }
+  })
+  const lastCounts = useRef('')
+  /** Tell the parent each file's diagnostic counts, if they changed. */
+  const reportCounts = useRef(() => {
+    const v = view.current
+    if (!v) return
+    const counts = countDiagnostics([[shown.current, v.state], ...parked.current])
+    const key = JSON.stringify(counts)
+    if (key === lastCounts.current) return
+    lastCounts.current = key
+    callbacks.current.onDiagnostics(counts)
   })
 
   useEffect(() => {
@@ -91,76 +118,129 @@ export function CodeEditor({ initialValue, diagnostics, onChange, onDiagnostics,
         { key: "Mod-'", run: () => (callbacks.current.onRun(), true) },
       ]),
     )
-    let lastCounts: [number, number] = [0, 0]
+    /** Syntax errors as you type, from the runtime's own parser (if it's built). */
+    const syntaxCheck = linter(
+      async (view) => {
+        const name = shown.current
+        let rt
+        try {
+          rt = await loadRuntime()
+        } catch {
+          return []
+        }
+        return toDiagnostics(view.state.doc, checkSource(rt, { name, content: view.state.doc.toString() }))
+      },
+      { delay: 300 },
+    )
+    extensions.current = [
+      runKeys,
+      lineNumbers(),
+      foldGutter(),
+      syntaxCheck,
+      lintGutter(),
+      highlightActiveLineGutter(),
+      highlightActiveLine(),
+      history(),
+      drawSelection(),
+      dropCursor(),
+      EditorState.allowMultipleSelections.of(true),
+      indentUnit.of('    '),
+      indentOnInput(),
+      bracketMatching(),
+      closeBrackets(),
+      autocompletion({ icons: false }),
+      highlightSelectionMatches(),
+      keymap.of([
+        ...closeBracketsKeymap,
+        ...defaultKeymap,
+        ...searchKeymap,
+        ...historyKeymap,
+        ...foldKeymap,
+        ...completionKeymap,
+        ...lintKeymap,
+        indentWithTab,
+      ]),
+      languageSupport(),
+      darkTheme,
+      EditorView.contentAttributes.of({ autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }),
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged) callbacks.current.onChange(shown.current, update.state.doc.toString())
+        if (update.docChanged || update.selectionSet) reportCursor(update.state, callbacks.current.onCursor)
+        reportCounts.current()
+      }),
+    ]
+    const states = parked.current
     const v = new EditorView({
       parent: parent.current!,
-      state: EditorState.create({
-        doc: initialValue(),
-        extensions: [
-          runKeys,
-          lineNumbers(),
-          foldGutter(),
-          syntaxCheck,
-          lintGutter(),
-          highlightActiveLineGutter(),
-          highlightActiveLine(),
-          history(),
-          drawSelection(),
-          dropCursor(),
-          EditorState.allowMultipleSelections.of(true),
-          indentUnit.of('    '),
-          indentOnInput(),
-          bracketMatching(),
-          closeBrackets(),
-          autocompletion({ icons: false }),
-          highlightSelectionMatches(),
-          keymap.of([
-            ...closeBracketsKeymap,
-            ...defaultKeymap,
-            ...searchKeymap,
-            ...historyKeymap,
-            ...foldKeymap,
-            ...completionKeymap,
-            ...lintKeymap,
-            indentWithTab,
-          ]),
-          languageSupport(),
-          darkTheme,
-          EditorView.contentAttributes.of({ autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }),
-          EditorView.updateListener.of((update) => {
-            if (update.docChanged) callbacks.current.onChange(update.state.doc.toString())
-            const counts = countDiagnostics(update.state)
-            if (counts[0] !== lastCounts[0] || counts[1] !== lastCounts[1]) {
-              lastCounts = counts
-              callbacks.current.onDiagnostics(...counts)
-            }
-            if (update.docChanged || update.selectionSet) {
-              const head = update.state.selection.main.head
-              const line = update.state.doc.lineAt(head)
-              callbacks.current.onCursor(line.number, head - line.from + 1)
-            }
-          }),
-        ],
-      }),
+      state: EditorState.create({ doc: initialValue(shown.current), extensions: extensions.current }),
     })
     view.current = v
     return () => {
+      states.clear()
       v.destroy()
       view.current = null
     }
-    // The editor owns its document after mount; initialValue is only the seed.
+    // The editor owns its documents after mount; initialValue is only the seed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // One effect so a new file exists before it's shown, and a deleted shown
+  // file is swapped out before it's dropped.
   useEffect(() => {
     const v = view.current
-    if (v) v.dispatch(setDiagnostics(v.state, toDiagnostics(v.state.doc, diagnostics)))
+    if (!v) return
+    const states = parked.current
+    for (const file of files) {
+      if (file !== shown.current && !states.has(file)) {
+        states.set(file, EditorState.create({ doc: initialValue(file), extensions: extensions.current }))
+      }
+    }
+    const next = states.get(active)
+    if (active !== shown.current && next) {
+      states.set(shown.current, v.state)
+      states.delete(active)
+      shown.current = active
+      v.setState(next)
+      reportCursor(next, callbacks.current.onCursor)
+    }
+    for (const file of [...states.keys()]) if (!files.includes(file)) states.delete(file)
+    reportCounts.current()
+    // initialValue is only read for files that just appeared.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [files, active])
+
+  useEffect(() => {
+    const v = view.current
+    if (!v) return
+    const forFile = (file: string, doc: Text) => toDiagnostics(doc, diagnostics.filter((d) => d.file === file))
+    for (const [file, state] of parked.current) {
+      parked.current.set(file, state.update(setDiagnostics(state, forFile(file, state.doc))).state)
+    }
+    v.dispatch(setDiagnostics(v.state, forFile(shown.current, v.state.doc)))
+    reportCounts.current()
   }, [diagnostics])
 
   useImperativeHandle(ref, () => ({
-    setValue(value) {
+    setValue(file, value) {
       const v = view.current
-      if (v) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } })
+      if (file === shown.current) {
+        v?.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } })
+        return
+      }
+      const state = parked.current.get(file)
+      if (!state || state.doc.toString() === value) return
+      parked.current.set(file, state.update({ changes: { from: 0, to: state.doc.length, insert: value } }).state)
+      callbacks.current.onChange(file, value)
+    },
+    rename(from, to) {
+      if (from === shown.current) {
+        shown.current = to
+        return
+      }
+      const state = parked.current.get(from)
+      if (!state) return
+      parked.current.delete(from)
+      parked.current.set(to, state)
     },
     focus() {
       view.current?.focus()

@@ -1,48 +1,65 @@
-import type { SourceDiagnostic } from '../protocol'
+import type { SourceDiagnostic, SourceFile } from '../protocol'
 import type { Engine } from './types'
 
 // A fake engine for developing the UI before the runtime exists.
 // Enable with `?engine=mock` in the page URL.
 //
-// It "echoes" every input message through SEND, so the Echo problem passes and
-// the others fail. Magic words in the source exercise the other paths:
+// It "echoes": it prints every input message on its own line, so the Echo
+// problem passes and the others fail. Magic words in the source exercise the
+// other paths:
 //   TODO          warning squiggle on that line
 //   SYNTAX_ERROR  compile error with an error squiggle
 //   PANIC         runtime error
 //   LOOP          infinite loop (time limit exceeded; the page kills the worker)
-
-const JUDGE = 'https://judge.example/send'
+//   send "<url>"  a literal URL is requested, file by file (Network and Diagram
+//                 tabs), going wherever the network settings say
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-function findWord(source: string, word: string, severity: SourceDiagnostic['severity'], message: string) {
+function findWord(files: SourceFile[], word: string, severity: SourceDiagnostic['severity'], message: string) {
   const out: SourceDiagnostic[] = []
-  source.split('\n').forEach((text, i) => {
-    const col = text.indexOf(word)
-    if (col >= 0) {
-      out.push({ severity, message, line: i + 1, column: col + 1, endColumn: col + 1 + word.length })
-    }
-  })
+  for (const file of files) {
+    file.content.split('\n').forEach((text, i) => {
+      const col = text.indexOf(word)
+      if (col >= 0) {
+        out.push({ file: file.name, severity, message, line: i + 1, column: col + 1, endColumn: col + 1 + word.length })
+      }
+    })
+  }
   return out
 }
 
 export const mockEngine: Engine = {
-  async compile(source) {
+  async compile(files) {
     await sleep(150)
-    const errors = findWord(source, 'SYNTAX_ERROR', 'error', 'mock: unexpected token `SYNTAX_ERROR`')
-    const diagnostics = [...errors, ...findWord(source, 'TODO', 'warning', 'mock: unfinished code')]
+    const errors = findWord(files, 'SYNTAX_ERROR', 'error', 'mock: unexpected token `SYNTAX_ERROR`')
+    const diagnostics = [...errors, ...findWord(files, 'TODO', 'warning', 'mock: unfinished code')]
     if (errors.length > 0) {
       const e = errors[0]
-      return { program: null, diagnostics, error: `Line ${e.line}: ${e.message}` }
+      return { program: null, diagnostics, error: `${e.file}, line ${e.line}: ${e.message}` }
     }
-    return { program: source, diagnostics }
+    return { program: files, diagnostics }
   },
 
-  async runCase(program, inputs) {
-    const source = program as string
+  async runCase(program, inputs, { setNode }) {
+    const files = program as SourceFile[]
+    const source = files.map((f) => f.content).join('\n')
+    for (const file of files) {
+      setNode(file.name)
+      const code = file.content
+        .split('\n')
+        .filter((line) => !line.trimStart().startsWith('#'))
+        .join('\n')
+      for (const [, url] of code.matchAll(/\bsend\s+"([^"]*)"/g)) {
+        await sleep(60)
+        const response = await fetch(url)
+        if (!response.ok) throw new Error(`mock: ${url} failed: ${await response.text()}`)
+      }
+    }
+    setNode(null)
     if (source.includes('LOOP')) for (;;);
     if (source.includes('PANIC')) {
       await sleep(100)
-      throw new Error('mock panic: RECV on an empty queue with no pending messages')
+      throw new Error('mock panic: recv on an empty queue with no pending messages')
     }
 
     const first = Object.values(inputs)[0] ?? '[]'
@@ -54,17 +71,7 @@ export const mockEngine: Engine = {
     }
     if (!Array.isArray(messages)) throw new Error('mock: expected an array of messages')
 
-    const sent: number[] = []
-    for (const m of messages) {
-      const response = await fetch(`${JUDGE}?value=${encodeURIComponent(String(m))}`)
-      sent.push(Number(await response.text()))
-    }
-    return sent.join('\n')
-  },
-
-  async fakeFetch(request) {
-    await sleep(40 + Math.random() * 120)
-    const value = new URL(request.url).searchParams.get('value') ?? '0'
-    return new Response(value, { status: 200, headers: { 'content-type': 'text/plain' } })
+    // print each message, one per line.
+    return messages.map(String).join('\n')
   },
 }
