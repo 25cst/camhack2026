@@ -16,7 +16,8 @@ pub enum ErrorCat {
     ExpectedToken(TokenData),
     IllegalSmt,
     IllegalExpr,
-    DuplicateFunction
+    DuplicateFunction,
+    ExpectedBlockOrElif
 }
 impl ErrorData for ErrorCat {}
 
@@ -86,7 +87,13 @@ impl AstGen {
                 let (i, else_block) =
                     if self.get(i).map(|v| &v.data) == Some(&Ident("else".to_string())) {
                         i += 1;
-                        self.parse_block(i)?
+                        // either 'else {' or 'else if ...'
+                        if let Ok(_discard) = self.expect_consume_t(i, Ident("if".to_string())) {
+                            self.parse_smt(i)?  // Dirty/cool hack: pretend it's else { if ...... }
+                        } else {
+                            let _discard = self.expect_consume(i, LBrace, ErrorCat::ExpectedBlockOrElif)?;
+                            self.parse_block(i)?
+                        }
                     } else {
                         // Assume phantom else to be the line below last token of if-block i.e. '}'
                         let lineno = self.get(i - 1).map(|t| t.lineno).unwrap_or(0);
