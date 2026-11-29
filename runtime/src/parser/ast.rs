@@ -149,11 +149,11 @@ impl AstGen {
     // 5. comparisons  <- Note: this is quite unusual but makes sense given we only allow int comparisons
     // 6. .. (concat)
     fn parse_number_expr(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
-        let (mut i, mut expr) = self.parse_expr_term(i)?;
+        let (mut i, mut expr) = self.parse_number_algebra(i)?;
         // Omega Crazy Rust syntax omg what?!
         while let Some((i2, _t, td @ (Eq | Neq | Gt | Lt | Le | Ge))) = self.maybe_consume(i) {
             i = i2;
-            let (i2, expr_inner) = self.parse_expr_term(i)?;
+            let (i2, expr_inner) = self.parse_number_algebra(i)?;
             i = i2;
             expr = match td {
                 Eq => NumberExpr::Eq(Box::new(expr), Box::new(expr_inner)),
