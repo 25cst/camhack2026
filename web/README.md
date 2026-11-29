@@ -9,7 +9,7 @@ Building, hosting and how runs work: see [../BUILDING.md](../BUILDING.md).
 npm install
 npm run build:wasm # compile ../runtime to wasm (needs wasm-pack)
 npm run dev        # http://localhost:5173
-npm run build      # static site in dist/ (BASE_PATH=/sub/path/ for sub-path hosting)
+npm run build      # wasm + static site in dist/ (BASE_PATH=/sub/path/ for sub-path hosting)
 npm run lint
 ```
 

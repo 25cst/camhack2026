@@ -19,8 +19,8 @@ export interface TestCases {
   /** Only custom cases can be removed. */
   remove(i: number): void
   reset(): void
-  /** The problem's expected output for these inputs; null for custom cases. */
-  expectedFor(inputs: CaseInputs): string | null
+  /** The problem's expected lines for these inputs; null for custom cases. */
+  expectedFor(inputs: CaseInputs): string[] | null
 }
 
 /**
