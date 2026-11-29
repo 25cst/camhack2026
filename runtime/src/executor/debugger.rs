@@ -1,39 +1,50 @@
 use std::collections::HashSet;
-use tokio::sync::{broadcast, mpsc};
 
-pub enum DebuggerRequest {
-    AddBreakpoint(u64),
-    RemoveBreakpoint(u64),
-    ClearBreakpoints,
-    Step,
-}
-
-pub struct DebuggerState {
-    breakpoints: HashSet<u64>,
-    current_breakpoint: Option<u64>, // if None then it is not paused
-}
-
+#[derive(Debug)]
 pub struct Debugger {
-    breakpoints: HashSet<u64>, // set of line numbers
+    breakpoints: HashSet<u64>,       // set of line numbers
     current_breakpoint: Option<u64>, // if None then it is not paused
-
-    request_rx: mpsc::Receiver<DebuggerRequest>,
-    response_tx: broadcast::Sender<DebuggerState>,
 }
 
 impl Debugger {
-    async fn consume_messages(&mut self) {
-        while let Ok(req) = self.request_rx.try_recv() {
-            match req {
-                DebuggerRequest::AddBreakpoint(line) => {
-                    self.breakpoints.insert(line);
-                }
-                DebuggerRequest::RemoveBreakpoint(line) => {
-                    self.breakpoints.remove(&line);
-                }
-                DebuggerRequest::ClearBreakpoints => self.breakpoints.clear(),
-                DebuggerRequest::Step => self.current_breakpoint = None,
-            }
+    pub fn new() -> Self {
+        Self {
+            breakpoints: HashSet::new(),
+            current_breakpoint: None,
         }
+    }
+
+    pub fn notify_will_execute(&mut self, line: u64) {
+        if self.breakpoints.contains(&line) {
+            self.current_breakpoint = Some(line)
+        }
+    }
+
+    pub fn breakpoints(&self) -> &HashSet<u64> {
+        &self.breakpoints
+    }
+
+    pub fn current_breakpoint(&self) -> Option<u64> {
+        self.current_breakpoint
+    }
+
+    pub fn add_breakpoint(&mut self, line: u64) {
+        self.breakpoints.insert(line);
+    }
+
+    pub fn remove_breakpoint(&mut self, line: u64) {
+        self.breakpoints.remove(&line);
+        if Some(line) == self.current_breakpoint {
+            self.current_breakpoint = None;
+        }
+    }
+
+    pub fn clear_breakpoints(&mut self) {
+        self.breakpoints.clear();
+        self.current_breakpoint = None;
+    }
+
+    pub fn step(&mut self) {
+        self.current_breakpoint = None;
     }
 }

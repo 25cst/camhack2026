@@ -4,12 +4,13 @@ use std::{
         Arc,
         atomic::{AtomicI64, Ordering},
     },
+    time::Duration,
 };
 
 use async_recursion::async_recursion;
-use tokio::sync::mpsc;
+use tokio::sync::{Mutex, mpsc};
 
-use crate::definitions::*;
+use crate::{definitions::*, executor::Debugger};
 
 #[derive(Debug, Clone)]
 pub enum ExecutorError {
@@ -17,6 +18,7 @@ pub enum ExecutorError {
     ParseInt(ParseIntError),
     ProcedureNotFound(StringChunk),
     MpscChannelClosed,
+    DebuggerBroadcastLagged,
 }
 
 #[derive(Debug)]
@@ -62,6 +64,9 @@ pub struct ProgramState {
 
     /// reusable reqwest client
     reqwest: reqwest::Client,
+
+    /// debug state
+    debugger: Arc<Mutex<Debugger>>,
 }
 
 impl ProgramState {
@@ -75,6 +80,7 @@ impl ProgramState {
             msg_recv: PeekableRecv::new(rx),
             msg_send: tx,
             reqwest: reqwest::Client::new(),
+            debugger: Arc::new(Mutex::new(Debugger::new())),
         }
     }
 }
@@ -97,6 +103,10 @@ impl ExecutorInstance {
 
     pub async fn execute(&mut self) -> Result<(), ExecutorError> {
         self.state.execute(&self.program).await
+    }
+
+    pub fn get_debugger(&self) -> Arc<Mutex<Debugger>> {
+        self.state.debugger.clone()
     }
 }
 
@@ -178,6 +188,17 @@ impl ProgramState {
         let mut stack = vec![statement];
 
         while let Some(statement) = stack.pop() {
+            if !matches!(statement.variant(), StatementVariant::Compound(_)) {
+                self.debugger
+                    .lock()
+                    .await
+                    .notify_will_execute(statement.line());
+
+                while self.debugger.lock().await.current_breakpoint() == Some(statement.line()) {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            }
+
             match statement.variant() {
                 StatementVariant::Compound(substatements) => {
                     stack.extend(substatements.iter().rev());
