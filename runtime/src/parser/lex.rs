@@ -1,6 +1,7 @@
 use crate::parser::common::Region;
 
 pub type Error = lex_impl::Error;
+pub type ErrorCat = lex_impl::ErrorCat;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Token {

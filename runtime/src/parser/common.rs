@@ -24,6 +24,10 @@ impl<D: ErrorData> ErrorWithRegion<D> {
     pub fn new(region: Region, data: D) -> Self {
         Self { region, data }
     }
+
+    pub fn map<R: ErrorData, F: FnOnce(D) -> R>(self, f: F) -> ErrorWithRegion<R> {
+        ErrorWithRegion { region: self.region, data: f(self.data) }
+    }
 }
 impl<T, D: ErrorData> Into<Result<T, ErrorWithRegion<D>>> for ErrorWithRegion<D> {
     fn into(self) -> Result<T, ErrorWithRegion<D>> {

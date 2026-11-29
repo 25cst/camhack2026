@@ -19,6 +19,10 @@ pub enum ErrorCat {
 }
 impl ErrorData for ErrorCat {}
 
+pub fn tokens_to_ast(tokens: Vec<Token>) -> Result<Program, Error> {
+    AstGen::new(tokens).run()
+}
+
 struct AstGen {
     tokens: Vec<Token>, // f*** unicode
 }
@@ -28,7 +32,7 @@ impl AstGen {
         Self { tokens }
     }
 
-    pub fn run(&self) -> Result<Program, Error> {
+    pub fn run(&self/* no reason for gluttony due to lack of mutable state*/) -> Result<Program, Error> {
         let mut i = 0usize;
         let mut ps = Vec::new();
         while !self.eof(i) {
@@ -59,7 +63,13 @@ impl AstGen {
             smts.push(smt);
         }
         i = self.expect_consume_t(i, RBrace)?;
-        Ok((i, Statement::new(/*ffs use usize*/lbr_tok.lineno as u64, StatementVariant::Compound(smts))))
+        Ok((
+            i,
+            Statement::new(
+                /*ffs use usize*/ lbr_tok.lineno as u64,
+                StatementVariant::Compound(smts),
+            ),
+        ))
     }
 
     fn parse_smt(&self, mut i: usize) -> Result<(usize, Statement), Error> {
@@ -79,7 +89,10 @@ impl AstGen {
                         let lineno = self.get(i - 1).map(|t| t.lineno).unwrap_or(0);
                         (
                             i,
-                            Statement::new(lineno as u64/* ffs */, StatementVariant::Compound(Vec::new())),
+                            Statement::new(
+                                lineno as u64, /* ffs */
+                                StatementVariant::Compound(Vec::new()),
+                            ),
                         )
                     };
                 // TODO: lineno!!!!!!!!!
@@ -94,11 +107,20 @@ impl AstGen {
             Ident(s) if s == "reg" => {
                 let i = self.expect_consume_t(i, Assign)?;
                 let (i, expr) = self.parse_number_expr(i)?;
-                Ok((i, Statement::new(t.lineno as u64/* ffs */, StatementVariant::Store(expr))))
+                Ok((
+                    i,
+                    Statement::new(
+                        t.lineno as u64, /* ffs */
+                        StatementVariant::Store(expr),
+                    ),
+                ))
             }
             Ident(s) if s == "send" => {
                 let (i, expr) = self.parse_string_expr(i)?;
-                Ok((i, Statement::new(t.lineno as u64/* ffs */, StatementVariant::Send(expr))))
+                Ok((
+                    i,
+                    Statement::new(t.lineno as u64 /* ffs */, StatementVariant::Send(expr)),
+                ))
             }
             Ident(s) if s == "invoke" => {
                 let (i2, ident) = self.must_consume(i)?;
@@ -107,7 +129,7 @@ impl AstGen {
                     Ok((
                         i,
                         Statement::new(
-                            ident.lineno as u64/* ffs */,
+                            ident.lineno as u64, /* ffs */
                             StatementVariant::Invoke(StringChunk::new(name.clone())),
                         ),
                     ))
@@ -166,9 +188,9 @@ impl AstGen {
         for u in unaries {
             let zero = NumberExpr::Literal(NumberChunk::new(0));
             if u == &Plus {
-                expr = NumberExpr::Add(Box::new(zero), Box::new(expr));  // useless but fun
+                expr = NumberExpr::Add(Box::new(zero), Box::new(expr)); // useless but fun
             } else if u == &Minus {
-                expr = NumberExpr::Sub(Box::new(zero), Box::new(expr));  // not useless
+                expr = NumberExpr::Sub(Box::new(zero), Box::new(expr)); // not useless
             }
         }
         Ok((i, expr))
