@@ -1,0 +1,34 @@
+# The clock: emits a tick to every clocked node, regularly, until stopped.
+# Each period it sends a rising edge to the flip-flops, then, half a period
+# later, a falling edge, when it tells the display to show the count.
+#
+# It times itself with the echo server: https://<delay>.echo-server.siri.ws/<value>
+# replies <value> after <delay> ms, so a reply of 1 means "rise now", and 2
+# means "fall now". Each edge asks for the next, so it never runs out.
+
+const PERIOD = 500  # ms per tick
+
+on_start {
+    send "http://diagram/wire/clk/0"
+    send "node://display/1"  # show the starting count, 0000
+    send "https://" .. PERIOD / 2 .. ".echo-server.siri.ws/1"
+}
+
+on_message {
+    reg = recv
+    if reg == 1 {
+        # rising edge: every flip-flop latches its D input
+        send "http://diagram/wire/clk/1"
+        send "node://dff0/21"
+        send "node://dff1/21"
+        send "node://dff2/21"
+        send "node://dff3/21"
+        send "https://" .. PERIOD / 2 .. ".echo-server.siri.ws/2"
+    } else if reg == 2 {
+        # falling edge: the gates have settled, so show the new count
+        send "http://diagram/wire/clk/0"
+        send "node://display/1"
+        send "https://" .. PERIOD / 2 .. ".echo-server.siri.ws/1"
+    }
+    # anything else is the diagram's reply (0): nothing to do
+}

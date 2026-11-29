@@ -6,6 +6,9 @@ import { restoreFiles, storeFiles } from './savedFiles'
 
 const SAVE_DELAY_MS = 500
 
+/** What the files start as: a problem, or a playground project. */
+export type FileSource = Pick<Problem, 'slug' | 'files' | 'extension'>
+
 export interface WorkspaceFiles {
   /** File names in tab order. */
   names: string[]
@@ -34,7 +37,7 @@ export interface WorkspaceFiles {
  * The player's files. The editor owns the documents; this mirrors them (in
  * tab order) for running, saving, and re-seeding the editor when it remounts.
  */
-export function useWorkspaceFiles(problem: Problem, editor: RefObject<EditorHandle | null>): WorkspaceFiles {
+export function useWorkspaceFiles(problem: FileSource, editor: RefObject<EditorHandle | null>): WorkspaceFiles {
   const [saved, setSaved] = useState(() => restoreFiles(problem))
   const files = useRef(saved)
   const [names, setNames] = useState(() => saved.map((f) => f.name))

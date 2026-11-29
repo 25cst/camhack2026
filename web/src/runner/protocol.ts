@@ -29,7 +29,7 @@ export type Breakpoints = Record<string, number[]>
 export interface RunRequest {
   type: 'run'
   engine: EngineName
-  /** Problem slug, for loading its diagram script. */
+  /** Problem slug, or `playground/<slug>`, for loading its diagram script. */
   problem: string
   files: SourceFile[]
   cases: RunCase[]

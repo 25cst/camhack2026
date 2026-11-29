@@ -121,9 +121,27 @@ export const StepIcon = (p: IconProps) => (
   </Icon>
 )
 
+export const FolderIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z" />
+  </Icon>
+)
+
+export const TerminalIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m4 17 6-5-6-5M12 19h8" />
+  </Icon>
+)
+
 export const ListIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />
+  </Icon>
+)
+
+export const ChevronDown = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m6 9 6 6 6-6" />
   </Icon>
 )
 

@@ -75,7 +75,7 @@ function starterFiles(dir: string): SourceFile[] {
   return files.length > 0 ? files : [{ name: DEFAULT_FILE, content: '' }]
 }
 
-function parseFrontmatter(source: string): { data: Record<string, string>; body: string } {
+export function parseFrontmatter(source: string): { data: Record<string, string>; body: string } {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(source)
   if (!match) return { data: {}, body: source }
   const data: Record<string, string> = {}

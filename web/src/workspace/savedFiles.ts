@@ -9,14 +9,14 @@ interface StoredFile {
   content?: string
 }
 
-export function restoreFiles(problem: Problem): SourceFile[] {
+export function restoreFiles(problem: Pick<Problem, 'slug' | 'files'>): SourceFile[] {
   const stored = load<unknown>(keys.files(problem.slug), null)
   if (!Array.isArray(stored) || stored.length === 0) return problem.files
   const starter = new Map(problem.files.map((f) => [f.name, f.content]))
   return (stored as StoredFile[]).map((f) => ({ name: f.name, content: f.content ?? starter.get(f.name) ?? '' }))
 }
 
-export function storeFiles(problem: Problem, files: SourceFile[]) {
+export function storeFiles(problem: Pick<Problem, 'slug' | 'files'>, files: SourceFile[]) {
   const pristine =
     files.length === problem.files.length &&
     files.every((f, i) => f.name === problem.files[i].name && f.content === problem.files[i].content)

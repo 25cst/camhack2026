@@ -1,0 +1,11 @@
+# NOT gate: D0 = NOT Q0, so bit 0 flips on every tick.
+# Messages: 10/11 = the input is 0/1.
+
+on_message {
+    reg = recv
+    if reg / 10 == 1 {
+        reg = 1 - reg % 10
+        send "node://dff0/1" .. reg
+        send "http://diagram/wire/d0/" .. reg
+    }
+}

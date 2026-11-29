@@ -31,6 +31,7 @@ export function SiteNav() {
         </Link>
         <NavTab to="/">Learn</NavTab>
         <NavTab to="/problems">Problems</NavTab>
+        <NavTab to="/playground">Playground</NavTab>
         <NavTab to="/settings">Settings</NavTab>
       </nav>
     </header>
