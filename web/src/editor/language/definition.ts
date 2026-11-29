@@ -53,6 +53,11 @@ export const language: LanguageDefinition = {
       detail: 'statement',
       info: 'print <string>\n\nWrite one line of output, which is what the judge checks.\nParts are joined with `..`: print "sum: " .. reg',
     },
+    {
+      label: 'debug',
+      detail: 'statement',
+      info: 'debug <string>\n\nWrite a line to the Debug output, which the judge ignores.\nParts are joined with `..`: debug "reg is " .. reg',
+    },
     { label: 'invoke', detail: 'statement', info: 'invoke <procedure>\n\nRun another procedure.' },
   ],
 

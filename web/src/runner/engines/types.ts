@@ -8,12 +8,27 @@ export interface CompileResult {
   error?: string
 }
 
+/** How the worker drives a program paused at a breakpoint. */
+export interface DebugControls {
+  setBreakpoints(lines: number[]): void
+  resume(): void
+  step(): void
+}
+
 export interface RunContext {
   /**
    * Which file is running, if the engine knows. Requests to the diagram
    * (any fetch to http://diagram/...) are attributed to it.
    */
   setNode(file: string | null): void
+  /** Lines (1-based) to pause at in `file`, when the engine supports breakpoints. */
+  breakpoints(file: string): number[]
+  /** The program now running in `file` can be paused with these, or null once it ends. */
+  attach(file: string, controls: DebugControls | null): void
+  /** Paused before running `line` (1-based) of `file`, or running again (null). */
+  paused(file: string, line: number | null): void
+  /** A line the program printed. Only `print` lines count as output. */
+  output(stream: 'print' | 'debug', text: string): void
 }
 
 /**
@@ -28,7 +43,10 @@ export interface Engine {
   init?(): Promise<void>
   /** The program is every file together; diagnostics name the file they're in. */
   compile(files: SourceFile[]): Promise<CompileResult>
-  /** Run one test case and return its output. Throw to report a runtime error. */
+  /**
+   * Run one test case and return its output: what it printed with `print`.
+   * Throw to report a runtime error.
+   */
   runCase(program: unknown, inputs: Record<string, string>, context: RunContext): Promise<string>
 }
 

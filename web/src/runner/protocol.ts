@@ -22,6 +22,9 @@ export interface RunCase {
   expected: string | null
 }
 
+/** 1-based lines to pause at, by file name. */
+export type Breakpoints = Record<string, number[]>
+
 /** page → worker */
 export interface RunRequest {
   type: 'run'
@@ -31,7 +34,19 @@ export interface RunRequest {
   files: SourceFile[]
   cases: RunCase[]
   network: NetworkSettings
+  breakpoints: Breakpoints
 }
+
+/** page → worker, while paused at a breakpoint. */
+export type DebugCommand = 'continue' | 'step'
+
+/** page → worker, during a run. */
+export type ControlMessage =
+  | { type: 'debug'; command: DebugCommand }
+  /** The breakpoints changed; they apply from the next statement. */
+  | { type: 'breakpoints'; breakpoints: Breakpoints }
+
+export type PageMessage = RunRequest | ControlMessage
 
 /** A problem in the source. Lines and columns are 1-based. */
 export interface SourceDiagnostic {
@@ -62,6 +77,11 @@ export type WorkerEvent =
   /** The program failed to parse; no test cases are run. */
   | { type: 'compile-error'; message: string }
   | { type: 'case-start'; case: number }
+  /** A line the program printed: `print` is judged, `debug` is not. */
+  | { type: 'output'; case: number; stream: 'print' | 'debug'; text: string }
+  /** Stopped at a breakpoint, before running `line` of `file`. */
+  | { type: 'paused'; case: number; file: string; line: number }
+  | { type: 'resumed'; case: number }
   | { type: 'case-end'; case: number; result: CaseResult }
   /**
    * The diagram as the problem's script left it: after laying out the case,

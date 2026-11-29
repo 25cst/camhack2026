@@ -6,7 +6,8 @@ import { EngineUnavailableError, type Engine } from './types'
 //
 // Every file is its own program (a node). For each test case, each node in
 // file-name order gets the case's `messages` on its queue and runs; the output
-// is everything the nodes printed, one line per `print`.
+// is everything the nodes printed, one line per `print`. Each node runs in a
+// Session, which stops at the breakpoints set in its file.
 //
 // Nodes run one after another, so they can't message each other yet; that
 // needs them running concurrently, plus a LocalServer (see ../network.ts) to
@@ -53,22 +54,38 @@ export const wasmEngine: Engine = {
     return { program: null, diagnostics, error: `${first.file}, line ${first.line}: ${first.message}` }
   },
 
-  async runCase(program, inputs, { setNode }) {
+  async runCase(program, inputs, context) {
     const rt = await runtime()
     const messages = parseMessages(inputs.messages ?? Object.values(inputs)[0] ?? '[]')
     const output: string[] = []
     for (const file of program as SourceFile[]) {
-      setNode(file.name)
+      context.setNode(file.name)
+      const session = new rt.Session(
+        file.content,
+        (line) => context.paused(file.name, line),
+        (stream, text) => {
+          if (stream === 'print') output.push(text)
+          context.output(stream, text)
+        },
+      )
+      session.set_breakpoints(context.breakpoints(file.name))
+      context.attach(file.name, {
+        setBreakpoints: (lines) => session.set_breakpoints(lines),
+        resume: () => session.resume(),
+        step: () => session.step(),
+      })
       try {
-        const printed = (await rt.run(file.content, messages)).replace(/\n+$/, '')
-        if (printed) output.push(printed)
+        await session.run(messages)
       } catch (e) {
         // Runtime errors arrive as strings; anything else (e.g. a wasm trap) is unexpected.
         if (typeof e === 'string') throw new Error(`${file.name}: ${describeRuntimeError(e)}`)
         throw e
+      } finally {
+        context.attach(file.name, null)
+        session.free()
       }
     }
-    setNode(null)
+    context.setNode(null)
     return output.join('\n')
   },
 }

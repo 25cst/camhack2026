@@ -2,19 +2,22 @@ import { useCallback, useState, type RefObject } from 'react'
 import { ResetIcon } from '../components/icons'
 import { CodeEditor, type DiagnosticCounts, type EditorHandle } from '../editor/CodeEditor'
 import { plural } from '../lib/plural'
-import type { SourceDiagnostic } from '../runner/protocol'
+import type { Breakpoints, SourceDiagnostic } from '../runner/protocol'
+import type { PausedAt } from '../runner/useRunner'
 import { FileTabs } from './FileTabs'
 import type { WorkspaceFiles } from './useWorkspaceFiles'
 
 interface Props {
   files: WorkspaceFiles
   diagnostics: SourceDiagnostic[]
+  paused: PausedAt | null
   editorRef: RefObject<EditorHandle | null>
+  onBreakpoints(breakpoints: Breakpoints): void
   onRun(): void
 }
 
 /** File tabs + toolbar, editor, status bar. The panel header is rendered by the layout. */
-export function CodePane({ files, diagnostics, editorRef, onRun }: Props) {
+export function CodePane({ files, diagnostics, paused, editorRef, onBreakpoints, onRun }: Props) {
   const [cursor, setCursor] = useState<[number, number]>([1, 1])
   const onCursor = useCallback((line: number, column: number) => setCursor([line, column]), [])
   // What the editor shows: run diagnostics, replaced by the live syntax check.
@@ -59,7 +62,9 @@ export function CodePane({ files, diagnostics, editorRef, onRun }: Props) {
           active={files.active}
           initialValue={files.contentOf}
           diagnostics={diagnostics}
+          paused={paused}
           onChange={files.edit}
+          onBreakpoints={onBreakpoints}
           onDiagnostics={setCounts}
           onCursor={onCursor}
           onRun={onRun}

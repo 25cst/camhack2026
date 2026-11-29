@@ -60,16 +60,51 @@ export const NetworkIcon = (p: IconProps) => (
   </Icon>
 )
 
+// Drawn on GitHub's 16px Octicon grid. Rerun is its `sync` icon, as on its
+// Actions pages (https://primer.style/octicons, MIT licence).
+function Octicon({ children, ...props }: IconProps) {
+  return (
+    // These draw right to the edge of their box; let antialiasing spill past it
+    // rather than clip, which shows when the icon lands on a fractional pixel.
+    <svg viewBox="0 0 16 16" width="1em" height="1em" fill="currentColor" overflow="visible" aria-hidden="true" {...props}>
+      {children}
+    </svg>
+  )
+}
+
 export const PlayIcon = (p: IconProps) => (
-  <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true" {...p}>
-    <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" />
-  </svg>
+  <Octicon {...p}>
+    <path d="M4.5 2.85v10.3a.75.75 0 0 0 1.14.64l8.35-5.15a.75.75 0 0 0 0-1.28L5.64 2.21a.75.75 0 0 0-1.14.64Z" />
+  </Octicon>
 )
 
 export const StopIcon = (p: IconProps) => (
-  <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true" {...p}>
-    <rect x="6" y="6" width="12" height="12" rx="2" />
-  </svg>
+  <Octicon {...p}>
+    <rect x="3" y="3" width="10" height="10" rx="1.5" />
+  </Octicon>
+)
+
+export const SyncIcon = (p: IconProps) => (
+  <Octicon {...p}>
+    <path d="M1.705 8.005a.75.75 0 0 1 .834.656 5.5 5.5 0 0 0 9.592 2.97l-1.204-1.204a.25.25 0 0 1 .177-.427h3.646a.25.25 0 0 1 .25.25v3.646a.25.25 0 0 1-.427.177l-1.38-1.38A7.002 7.002 0 0 1 1.05 8.84a.75.75 0 0 1 .656-.834ZM8 2.5a5.487 5.487 0 0 0-4.131 1.869l1.204 1.204A.25.25 0 0 1 4.896 6H1.25A.25.25 0 0 1 1 5.75V2.104a.25.25 0 0 1 .427-.177l1.38 1.38A7.002 7.002 0 0 1 14.95 7.16a.75.75 0 0 1-1.49.178A5.5 5.5 0 0 0 8 2.5Z" />
+  </Octicon>
+)
+
+/** Continue from a breakpoint: play, with a bar to say it was stopped. */
+export const ContinueIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 5v14" />
+    <path d="M10 5.5v13l9-6.5z" fill="currentColor" />
+  </Icon>
+)
+
+/** Step to the next statement: an arc over a dot, as in VS Code. */
+export const StepIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4.5 12a7.5 7.5 0 0 1 15 0" />
+    <path d="m16.5 9.5 3 3 3-3" />
+    <circle cx="12" cy="18" r="1.75" fill="currentColor" />
+  </Icon>
 )
 
 export const ListIcon = (p: IconProps) => (

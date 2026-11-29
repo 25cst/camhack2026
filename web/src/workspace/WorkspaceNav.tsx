@@ -1,35 +1,47 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, ListIcon, Logo, PlayIcon, SettingsIcon, StopIcon } from '../components/icons'
+import {
+  ChevronLeft,
+  ChevronRight,
+  ContinueIcon,
+  ListIcon,
+  Logo,
+  PlayIcon,
+  SettingsIcon,
+  StepIcon,
+  StopIcon,
+} from '../components/icons'
 import { neighbours, type Problem } from '../problems'
+import type { DebugCommand } from '../runner/protocol'
 
 interface Props {
   problem: Problem
   running: boolean
+  /** Stopped at a breakpoint. */
+  paused: boolean
   compact: boolean
   onRun(): void
   onStop(): void
+  onDebug(command: DebugCommand): void
 }
 
 const iconButton =
   'flex size-8 items-center justify-center rounded-[5px] text-label-2 hover:bg-fill-3 hover:text-label-1'
 
-export function WorkspaceNav({ problem, running, compact, onRun, onStop }: Props) {
+export function WorkspaceNav({ problem, running, paused, compact, onRun, onStop, onDebug }: Props) {
   const { prev, next } = neighbours(problem.slug)
   const runShortcut = navigator.platform.startsWith('Mac') ? "⌘'" : "Ctrl+'"
 
-  // One button that toggles between Run and Stop. Fixed width so swapping the
-  // label doesn't shift the layout.
+  // One button that toggles between Run and Stop, styled like GitHub's
+  // default button. Fixed width so swapping the label doesn't shift the layout.
   const runGroup = (
     <button
       type="button"
       onClick={running ? onStop : onRun}
       title={running ? 'Stop' : `Run (${runShortcut})`}
-      className={`flex h-8 w-[76px] items-center justify-center gap-1.5 rounded-[5px] bg-fill-2 text-sm font-medium hover:bg-fill-3 ${
-        running ? 'text-label-2' : 'text-green-s'
-      }`}
+      className="flex h-8 w-[84px] items-center justify-center gap-2 rounded-md border border-divider bg-fill-2 text-sm font-medium text-label-1 hover:border-label-3 hover:bg-fill-3"
     >
-      {running ? <StopIcon className="size-4" /> : <PlayIcon className="size-4" />}
+      <span className="flex text-label-2">{running ? <StopIcon className="size-4" /> : <PlayIcon className="size-4" />}</span>
       {running ? 'Stop' : 'Run'}
     </button>
   )
@@ -53,11 +65,49 @@ export function WorkspaceNav({ problem, running, compact, onRun, onStop }: Props
           <NeighbourLink problem={next} label="Next problem" icon={<ChevronRight className="size-[18px]" />} />
         </>
       )}
-      <div className="absolute left-1/2 -translate-x-1/2">{runGroup}</div>
+      <div className="absolute left-1/2 -translate-x-1/2">
+        {runGroup}
+        {/* Beside Run rather than with it, so Run doesn't move when they appear. */}
+        {paused && (
+          <div className="absolute top-0 left-full ml-1.5 flex gap-1.5">
+            <DebugButton label="Continue" shortcut="F8" onClick={() => onDebug('continue')}>
+              <ContinueIcon className="size-4" />
+            </DebugButton>
+            <DebugButton label="Step" shortcut="F10" onClick={() => onDebug('step')}>
+              <StepIcon className="size-4" />
+            </DebugButton>
+          </div>
+        )}
+      </div>
       <Link to="/settings" className={`${iconButton} ml-auto`} aria-label="Settings" title="Settings">
         <SettingsIcon className="size-[18px]" />
       </Link>
     </header>
+  )
+}
+
+/** Shown beside Stop while paused at a breakpoint. */
+function DebugButton({
+  label,
+  shortcut,
+  onClick,
+  children,
+}: {
+  label: string
+  shortcut: string
+  onClick(): void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={`${label} (${shortcut})`}
+      className="flex size-8 items-center justify-center rounded-md border border-divider bg-fill-2 text-label-1 hover:border-label-3 hover:bg-fill-3"
+    >
+      {children}
+    </button>
   )
 }
 

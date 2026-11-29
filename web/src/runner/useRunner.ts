@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react'
 import type { Diagram } from '../diagram/api'
-import type { CaseResult, EngineName, RunCase, SourceDiagnostic } from './protocol'
+import type { Breakpoints, CaseResult, DebugCommand, EngineName, RunCase, SourceDiagnostic } from './protocol'
 import { startRun, type RunHandle, type RunnerEvent, type RunOptions } from './runner'
 
 export type Verdict =
@@ -15,6 +15,8 @@ export type Verdict =
   | 'Cancelled'
 
 export interface NetworkEntry {
+  /** Ids are only unique within a run. */
+  runId: number
   id: number
   case: number
   method: string
@@ -24,6 +26,20 @@ export interface NetworkEntry {
   body?: string
   error?: string
   durationMs?: number
+}
+
+/** A line a test case printed, with `print` or `debug`. */
+export interface LogLine {
+  stream: 'print' | 'debug'
+  text: string
+}
+
+/** Where the program is stopped at a breakpoint. */
+export interface PausedAt {
+  case: number
+  file: string
+  /** 1-based; the line about to run. */
+  line: number
 }
 
 /** A test case's diagram, as the problem's script left it. */
@@ -37,8 +53,12 @@ export interface CaseDiagram {
 export interface RunState {
   status: 'idle' | 'running' | 'done'
   runId: number
-  /** The test cases as they were when Run was pressed. */
-  cases: RunCase[]
+  /** Every case was run, not just some (see `targets`). */
+  full: boolean
+  /** The cases this run is running. The others keep what their last run left. */
+  targets: number[]
+  /** Each test case as it was when it last ran; null if it hasn't. */
+  cases: (RunCase | null)[]
   results: (CaseResult | null)[]
   runningCase: number | null
   verdict: Verdict | null
@@ -48,12 +68,18 @@ export interface RunState {
   requests: NetworkEntry[]
   /** Per test case; missing until the case starts (or if there's no diagram). */
   diagrams: Record<number, CaseDiagram>
+  /** What each case printed, as it ran; missing until it prints. */
+  logs: Record<number, LogLine[]>
+  /** Set while stopped at a breakpoint. */
+  paused: PausedAt | null
   elapsedMs: number
 }
 
 const initialState: RunState = {
   status: 'idle',
   runId: 0,
+  full: true,
+  targets: [],
   cases: [],
   results: [],
   runningCase: null,
@@ -62,11 +88,13 @@ const initialState: RunState = {
   diagnostics: [],
   requests: [],
   diagrams: {},
+  logs: {},
+  paused: null,
   elapsedMs: 0,
 }
 
 type Action =
-  | { type: 'start'; runId: number; cases: RunCase[] }
+  | { type: 'start'; runId: number; cases: RunCase[]; targets: number[] }
   | { type: 'event'; runId: number; event: RunnerEvent; elapsedMs: number }
 
 function verdictFromResults(results: (CaseResult | null)[]): { verdict: Verdict; message: string | null } {
@@ -79,12 +107,22 @@ function verdictFromResults(results: (CaseResult | null)[]): { verdict: Verdict;
 
 function reducer(state: RunState, action: Action): RunState {
   if (action.type === 'start') {
+    const { runId, cases, targets } = action
+    const full = targets.length === cases.length
+    const rerun = new Set(targets)
+    // Rerunning some cases keeps the others' results, requests and diagrams.
+    const prev = full ? initialState : state
     return {
       ...initialState,
       status: 'running',
-      runId: action.runId,
-      cases: action.cases,
-      results: action.cases.map(() => null),
+      runId,
+      full,
+      targets,
+      cases: cases.map((c, i) => (rerun.has(i) ? c : (prev.cases[i] ?? null))),
+      results: cases.map((_, i) => (rerun.has(i) ? null : (prev.results[i] ?? null))),
+      requests: prev.requests.filter((r) => !rerun.has(r.case)),
+      diagrams: Object.fromEntries(Object.entries(prev.diagrams).filter(([c]) => !rerun.has(Number(c)))),
+      logs: Object.fromEntries(Object.entries(prev.logs).filter(([c]) => !rerun.has(Number(c)))),
     }
   }
   if (action.runId !== state.runId || state.status !== 'running') return state
@@ -95,6 +133,7 @@ function reducer(state: RunState, action: Action): RunState {
     ...extra,
     status: 'done',
     runningCase: null,
+    paused: null,
     verdict,
     message,
     elapsedMs: action.elapsedMs,
@@ -108,8 +147,16 @@ function reducer(state: RunState, action: Action): RunState {
     case 'case-end': {
       const results = state.results.slice()
       results[event.case] = event.result
-      return { ...state, results }
+      return { ...state, results, paused: null }
     }
+    case 'output': {
+      const line = { stream: event.stream, text: event.text }
+      return { ...state, logs: { ...state.logs, [event.case]: [...(state.logs[event.case] ?? []), line] } }
+    }
+    case 'paused':
+      return { ...state, paused: { case: event.case, file: event.file, line: event.line } }
+    case 'resumed':
+      return { ...state, paused: null }
     case 'diagram':
       return {
         ...state,
@@ -128,13 +175,16 @@ function reducer(state: RunState, action: Action): RunState {
     case 'request':
       return {
         ...state,
-        requests: [...state.requests, { id: event.id, case: event.case, method: event.method, url: event.url }],
+        requests: [
+          ...state.requests,
+          { runId: state.runId, id: event.id, case: event.case, method: event.method, url: event.url },
+        ],
       }
     case 'response':
       return {
         ...state,
         requests: state.requests.map((r) =>
-          r.id === event.id
+          r.runId === state.runId && r.id === event.id
             ? { ...r, status: event.status, body: event.body, error: event.error, durationMs: event.durationMs }
             : r,
         ),
@@ -166,29 +216,53 @@ function reducer(state: RunState, action: Action): RunState {
   }
 }
 
+/** The worker numbers the cases it was given; map them back to the test case list. */
+function toCaseIndex(event: RunnerEvent, targets: number[]): RunnerEvent {
+  if (!('case' in event) || event.case === null || event.case < 0) return event
+  return { ...event, case: targets[event.case] } as RunnerEvent
+}
+
 export function useRunner(engine: EngineName) {
   const [state, dispatch] = useReducer(reducer, initialState)
   const handle = useRef<RunHandle | null>(null)
   const nextRunId = useRef(1)
 
   const run = useCallback(
-    (options: Omit<RunOptions, 'engine' | 'onEvent'>) => {
+    /**
+     * Runs `targets` (indices into `cases`, in order), or every case if omitted.
+     * `onPaused` is called each time the program stops at a breakpoint.
+     */
+    ({
+      targets,
+      onPaused,
+      ...options
+    }: Omit<RunOptions, 'engine' | 'onEvent'> & { targets?: number[]; onPaused?(at: PausedAt): void }) => {
       handle.current?.cancel()
       const runId = nextRunId.current++
       const started = performance.now()
-      dispatch({ type: 'start', runId, cases: options.cases })
+      const run = targets ?? options.cases.map((_, i) => i)
+      dispatch({ type: 'start', runId, cases: options.cases, targets: run })
       handle.current = startRun({
         ...options,
+        cases: run.map((i) => options.cases[i]),
         engine,
-        onEvent: (event) => dispatch({ type: 'event', runId, event, elapsedMs: performance.now() - started }),
+        onEvent: (raw) => {
+          const event = toCaseIndex(raw, run)
+          dispatch({ type: 'event', runId, event, elapsedMs: performance.now() - started })
+          if (event.type === 'paused') onPaused?.({ case: event.case, file: event.file, line: event.line })
+        },
       })
     },
     [engine],
   )
 
   const cancel = useCallback(() => handle.current?.cancel(), [])
+  /** Continue or step, when paused at a breakpoint. */
+  const debug = useCallback((command: DebugCommand) => handle.current?.debug(command), [])
+  /** Breakpoints changed mid-run; the next run is given them anyway. */
+  const setBreakpoints = useCallback((breakpoints: Breakpoints) => handle.current?.setBreakpoints(breakpoints), [])
 
   useEffect(() => () => handle.current?.cancel(), [])
 
-  return { state, run, cancel }
+  return { state, run, cancel, debug, setBreakpoints }
 }

@@ -1,13 +1,22 @@
 //! JavaScript bindings, built with `wasm-pack build --target web`.
 
-use std::fmt::Debug;
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeSet,
+    fmt::Debug,
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
 
+use tokio::sync::Mutex;
 use wasm_bindgen::prelude::*;
 
 use crate::{
-    definitions::{NumberChunk, Program},
-    executor::ProgramState,
+    definitions::{NumberChunk, Program, Statement, StatementVariant},
+    executor::{Debugger, ExecutorInstance},
     parser,
+    platform::{self, Stream},
 };
 
 /// A parse error. `start` and `end` are offsets in Unicode code points (not
@@ -46,26 +55,174 @@ pub fn check(source: String) -> Result<(), ParseError> {
     parse(&source).map(|_| ())
 }
 
-/// Parse and run a program to completion, with `messages` already waiting in
-/// its queue, and return what it printed, one line per `print`. Throws a
-/// `ParseError` if it doesn't parse, or a string if it fails at runtime.
+/// Lines (1-based, ascending) a breakpoint can go on: those where a statement
+/// starts, as the executor sees them. Throws a `ParseError`.
 #[wasm_bindgen]
-pub async fn run(source: String, messages: Vec<i64>) -> Result<String, JsValue> {
-    let program = parse(&source)?;
-    let mut state = ProgramState::new();
-    let sender = state.get_sender();
-    for m in messages {
-        sender.send(Ok(NumberChunk::new(m))).await.map_err(to_js)?;
+pub fn statement_lines(source: String) -> Result<Vec<u32>, ParseError> {
+    fn walk(statement: &Statement, lines: &mut BTreeSet<u32>) {
+        match statement.variant() {
+            // The executor never pauses on a block, only on what's in it.
+            StatementVariant::Compound(statements) => {
+                statements.iter().for_each(|s| walk(s, lines));
+            }
+            StatementVariant::If(_, yes, no) => {
+                lines.insert(statement.line() as u32 + 1);
+                walk(yes, lines);
+                walk(no, lines);
+            }
+            _ => {
+                lines.insert(statement.line() as u32 + 1);
+            }
+        }
     }
 
-    let result = state.execute(&program).await;
-    // Requests can still be in flight when execute() returns (after an error,
-    // or with no on_message), and they panic if the receiver in `state` is gone
-    // when they reply. Leak it instead: the page kills the worker after a run.
-    // TODO: drop it normally once the executor tolerates a closed channel.
-    std::mem::forget(state);
-    result.map_err(to_js)?;
+    let program = parse(&source)?;
+    let mut lines = BTreeSet::new();
+    for procedure in program.procedures().values() {
+        walk(procedure.statement(), &mut lines);
+    }
+    Ok(lines.into_iter().collect())
+}
 
-    // TODO: return the program's output once `print` exists.
-    Ok(String::new())
+/// How often the session looks at the debugger to see whether it paused.
+const PAUSE_POLL: Duration = Duration::from_millis(20);
+
+/// One run of one program that can stop at breakpoints. Lines crossing into
+/// JS are 1-based; the parser's are 0-based.
+#[wasm_bindgen]
+pub struct Session {
+    inner: Rc<Inner>,
+}
+
+struct Inner {
+    /// Taken by `run`.
+    instance: RefCell<Option<ExecutorInstance>>,
+    debugger: Arc<Mutex<Debugger>>,
+    /// The paused line last reported to JS.
+    reported: Cell<Option<u64>>,
+    finished: Cell<bool>,
+    /// `(line: number | null)`: paused on a 1-based line, or running again.
+    on_pause: js_sys::Function,
+    /// `(stream: "print" | "debug", line: string)`.
+    on_output: js_sys::Function,
+}
+
+impl Inner {
+    fn report(&self, line: Option<u64>) {
+        self.reported.set(line);
+        // As a JS number: a u64 would cross as a BigInt.
+        let arg = line.map_or(JsValue::NULL, |l| JsValue::from_f64((l + 1) as f64));
+        let _ = self.on_pause.call1(&JsValue::NULL, &arg);
+    }
+
+    /// Let the paused program go on, stopping at the next statement if `step`.
+    async fn resume(self: Rc<Self>, step: bool) {
+        let mut debugger = self.debugger.lock().await;
+        if debugger.paused().is_none() {
+            return;
+        }
+        if step {
+            debugger.step();
+        } else {
+            debugger.resume();
+        }
+        drop(debugger);
+        self.report(None);
+    }
+
+    /// Report pauses to JS until the run finishes.
+    async fn watch(self: Rc<Self>) {
+        while !self.finished.get() {
+            let paused = self.debugger.lock().await.paused();
+            if paused.is_some() && paused != self.reported.get() {
+                self.report(paused);
+            }
+            platform::sleep(PAUSE_POLL).await;
+        }
+    }
+}
+
+#[wasm_bindgen]
+impl Session {
+    /// Parse `source`. Throws a `ParseError`.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        source: String,
+        on_pause: js_sys::Function,
+        on_output: js_sys::Function,
+    ) -> Result<Session, ParseError> {
+        let instance = ExecutorInstance::new(parse(&source)?);
+        let debugger = instance.get_debugger();
+        Ok(Session {
+            inner: Rc::new(Inner {
+                instance: RefCell::new(Some(instance)),
+                debugger,
+                reported: Cell::new(None),
+                finished: Cell::new(false),
+                on_pause,
+                on_output,
+            }),
+        })
+    }
+
+    /// Replace the breakpoints (1-based lines). Can be called while running.
+    pub fn set_breakpoints(&self, lines: Vec<u32>) {
+        let debugger = self.inner.debugger.clone();
+        platform::spawn(async move {
+            let mut debugger = debugger.lock().await;
+            debugger.clear_breakpoints();
+            for line in lines.into_iter().filter(|&l| l > 0) {
+                debugger.add_breakpoint(line as u64 - 1);
+            }
+        });
+    }
+
+    /// Continue from a breakpoint.
+    pub fn resume(&self) {
+        platform::spawn(self.inner.clone().resume(false));
+    }
+
+    /// Continue from a breakpoint and stop again before the next statement.
+    pub fn step(&self) {
+        platform::spawn(self.inner.clone().resume(true));
+    }
+
+    /// Run the program with `messages` already waiting in its queue. Output
+    /// goes to `on_output` as it is printed. Resolves when the program ends;
+    /// rejects with a string if it fails. Only call once.
+    pub fn run(&self, messages: Vec<i64>) -> js_sys::Promise {
+        let inner = self.inner.clone();
+        wasm_bindgen_futures::future_to_promise(async move {
+            let mut instance = inner
+                .instance
+                .borrow_mut()
+                .take()
+                .ok_or("Session already ran")?;
+            let sender = instance.get_sender();
+            for m in messages {
+                sender.send(Ok(NumberChunk::new(m))).await.map_err(to_js)?;
+            }
+
+            let on_output = inner.on_output.clone();
+            platform::set_output(Some(Box::new(move |stream, line| {
+                let stream = match stream {
+                    Stream::Print => "print",
+                    Stream::Debug => "debug",
+                };
+                let _ = on_output.call2(&JsValue::NULL, &stream.into(), &line.into());
+            })));
+            platform::spawn(inner.clone().watch());
+
+            let result = instance.execute().await;
+            inner.finished.set(true);
+            platform::set_output(None);
+            // Requests can still be in flight when execute() returns (after an error,
+            // or with no on_message), and they panic if the receiver in `instance` is
+            // gone when they reply. Leak it instead: the page kills the worker after a run.
+            // TODO: drop it normally once the executor tolerates a closed channel.
+            std::mem::forget(instance);
+            result.map_err(to_js)?;
+            Ok(JsValue::UNDEFINED)
+        })
+    }
 }

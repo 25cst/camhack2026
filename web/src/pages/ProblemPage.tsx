@@ -15,6 +15,7 @@ import { keys, save } from '../lib/storage'
 import { useIsMobile } from '../lib/useMediaQuery'
 import { getProblem, type Problem } from '../problems'
 import { loadNetworkSettings } from '../runner/network'
+import type { Breakpoints } from '../runner/protocol'
 import { engineFromUrl } from '../runner/runner'
 import { useRunner } from '../runner/useRunner'
 import { CodePane } from '../workspace/CodePane'
@@ -64,7 +65,13 @@ function Workspace({ problem }: { problem: Problem }) {
   const files = useWorkspaceFiles(problem, editor)
   const testCases = useTestCases(problem)
   const [engine] = useState(engineFromUrl)
-  const { state: run, run: startRun, cancel } = useRunner(engine)
+  const { state: run, run: startRun, cancel, debug, setBreakpoints } = useRunner(engine)
+  /** Every file's breakpoints, as the editor last reported them. */
+  const breakpoints = useRef<Breakpoints>({})
+  const onBreakpoints = (b: Breakpoints) => {
+    breakpoints.current = b
+    setBreakpoints(b)
+  }
 
   // -------------------------------------------------------------- tabs
   const consoleTabs = problem.diagram ? [...baseConsoleTabs, diagramTab] : baseConsoleTabs
@@ -88,27 +95,65 @@ function Workspace({ problem }: { problem: Problem }) {
   }
 
   // -------------------------------------------------------------- running
-  const onRun = () => {
+  /** Runs the given cases one after another, or all of them. */
+  const runCases = (targets?: number[]) => {
     if (run.status === 'running') return
     const cases = testCases.cases.map((inputs) => ({ inputs, expected: testCases.expectedFor(inputs) }))
     startRun({
       problem: problem.slug,
       files: files.current(),
       cases,
+      targets,
       timeLimitMs: problem.timeLimitMs,
       network: loadNetworkSettings(),
+      breakpoints: breakpoints.current,
+      // Show where it stopped: its case in the console, its file in the editor.
+      onPaused: (at) => {
+        testCases.select(at.case)
+        files.select(at.file)
+        if (isMobile) setMobilePane('code')
+      },
     })
     // Stay on whichever console tab is open: each shows the run as it happens.
     if (isMobile) setMobilePane('console')
   }
 
+  const onRun = () => runCases()
+  const onRunCase = (i: number) => {
+    testCases.select(i)
+    runCases([i])
+  }
+
+  // F8 continues and F10 steps, as in browser devtools.
+  const paused = run.paused !== null
   useEffect(() => {
-    if (run.verdict === 'Accepted') save(keys.solved(problem.slug), true)
-  }, [run.verdict, problem.slug])
+    if (!paused) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'F8' && e.key !== 'F10') return
+      e.preventDefault()
+      debug(e.key === 'F8' ? 'continue' : 'step')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [paused, debug])
+
+  useEffect(() => {
+    // Only a run of every case counts: rerun cases may have passed with older code.
+    if (run.verdict === 'Accepted' && run.full) save(keys.solved(problem.slug), true)
+  }, [run.verdict, run.full, problem.slug])
 
   // -------------------------------------------------------------- views
   const description = leftTab === 'description' ? <DescriptionView problem={problem} /> : <EditorialView problem={problem} />
-  const codePane = <CodePane files={files} diagnostics={run.diagnostics} editorRef={editor} onRun={onRun} />
+  const codePane = (
+    <CodePane
+      files={files}
+      diagnostics={run.diagnostics}
+      paused={run.paused}
+      editorRef={editor}
+      onBreakpoints={onBreakpoints}
+      onRun={onRun}
+    />
+  )
   const consoleBody = (
     <ConsoleBody
       tab={consoleTab}
@@ -116,6 +161,8 @@ function Workspace({ problem }: { problem: Problem }) {
       run={run}
       testCases={testCases}
       files={files}
+      onRunCase={onRunCase}
+      onStop={cancel}
       onOpenFile={(name) => {
         files.select(name)
         if (isMobile) setMobilePane('code')
@@ -124,7 +171,15 @@ function Workspace({ problem }: { problem: Problem }) {
   )
 
   const nav = (
-    <WorkspaceNav problem={problem} running={run.status === 'running'} compact={isMobile} onRun={onRun} onStop={cancel} />
+    <WorkspaceNav
+      problem={problem}
+      running={run.status === 'running'}
+      paused={run.paused !== null}
+      compact={isMobile}
+      onRun={onRun}
+      onStop={cancel}
+      onDebug={debug}
+    />
   )
 
   if (isMobile) {

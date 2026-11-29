@@ -37,6 +37,35 @@ const editorTheme = EditorView.theme(
     '.cm-foldPlaceholder': { backgroundColor: 'rgb(255 255 255 / 0.1)', border: 'none', color: '#d4d4d4' },
     '.cm-lint-marker': { width: '0.8em', height: '0.8em' },
 
+    // Breakpoints and the paused line, in VS Code's colours.
+    '.cm-breakpoint-gutter .cm-gutterElement': {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      width: '18px',
+      paddingLeft: '6px',
+    },
+    // Only lines with a statement can take a breakpoint; they show a faint dot on hover.
+    '.cm-breakpoint-gutter .cm-gutterElement:has(.cm-breakable, .cm-breakpoint)': { cursor: 'pointer' },
+    '.cm-breakpoint, .cm-breakable': { display: 'block', width: '10px', height: '10px', borderRadius: '50%' },
+    '.cm-breakpoint': { position: 'relative', backgroundColor: '#e51400' },
+    '.cm-gutterElement:hover > .cm-breakable': { backgroundColor: 'rgb(229 20 0 / 0.4)' },
+    '.cm-pausedArrow': {
+      display: 'block',
+      width: '11px',
+      height: '11px',
+      backgroundColor: '#ffcc00',
+      clipPath: 'polygon(0 25%, 50% 25%, 50% 0, 100% 50%, 50% 100%, 50% 75%, 0 75%)',
+    },
+    // Paused on a breakpoint: a smaller arrow inside the dot, with the dot as a ring.
+    '.cm-breakpoint > .cm-pausedArrow': {
+      position: 'absolute',
+      inset: '2px',
+      width: 'auto',
+      height: 'auto',
+    },
+    '.cm-line.cm-pausedLine, .cm-line.cm-pausedLine.cm-activeLine': { backgroundColor: 'rgb(255 204 0 / 0.15)' },
+
     '.cm-tooltip': {
       backgroundColor: '#252526',
       border: '1px solid #454545',

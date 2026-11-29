@@ -14,8 +14,16 @@ import {
   lineNumbers,
 } from '@codemirror/view'
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
-import type { SourceDiagnostic } from '../runner/protocol'
-import { checkSource, loadRuntime } from '../runner/wasmRuntime'
+import type { Breakpoints, SourceDiagnostic } from '../runner/protocol'
+import { breakableLines, checkSource, loadRuntime } from '../runner/wasmRuntime'
+import {
+  breakpointLines,
+  breakpoints,
+  breakpointsChanged,
+  pausedLineOf,
+  setBreakableLines,
+  setPausedLine,
+} from './breakpoints'
 import { languageSupport } from './language'
 import { darkTheme } from './theme'
 
@@ -42,7 +50,11 @@ interface Props {
    * file it names, until the live syntax check replaces it.
    */
   diagnostics: SourceDiagnostic[]
+  /** Where the program is stopped at a breakpoint, if it is. */
+  paused: { file: string; line: number } | null
   onChange(file: string, value: string): void
+  /** Called with every file's breakpoints when any of them change. */
+  onBreakpoints(breakpoints: Breakpoints): void
   /** Called when the number of diagnostics shown in any file changes. */
   onDiagnostics(counts: DiagnosticCounts): void
   onCursor(line: number, column: number): void
@@ -77,6 +89,13 @@ function countDiagnostics(states: [string, EditorState][]): DiagnosticCounts {
   return counts
 }
 
+/** Scroll the paused line, if any, to the middle of the view. */
+function revealPaused(view: EditorView) {
+  const line = pausedLineOf(view.state)
+  if (line === null || line > view.state.doc.lines) return
+  view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.line(line).from, { y: 'center' }) })
+}
+
 function reportCursor(state: EditorState, onCursor: Props['onCursor']) {
   const head = state.selection.main.head
   const line = state.doc.lineAt(head)
@@ -87,7 +106,19 @@ function reportCursor(state: EditorState, onCursor: Props['onCursor']) {
  * One EditorView and one EditorState per file. Switching files swaps the
  * file's state into the view, so each keeps its own undo history and selection.
  */
-export function CodeEditor({ files, active, initialValue, diagnostics, onChange, onDiagnostics, onCursor, onRun, ref }: Props) {
+export function CodeEditor({
+  files,
+  active,
+  initialValue,
+  diagnostics,
+  paused,
+  onChange,
+  onBreakpoints,
+  onDiagnostics,
+  onCursor,
+  onRun,
+  ref,
+}: Props) {
   const parent = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   /** States of the files that aren't in the view. */
@@ -95,9 +126,9 @@ export function CodeEditor({ files, active, initialValue, diagnostics, onChange,
   /** The file whose state is in the view. */
   const shown = useRef(active)
   const extensions = useRef<Extension>([])
-  const callbacks = useRef({ onChange, onDiagnostics, onCursor, onRun })
+  const callbacks = useRef({ onChange, onBreakpoints, onDiagnostics, onCursor, onRun })
   useEffect(() => {
-    callbacks.current = { onChange, onDiagnostics, onCursor, onRun }
+    callbacks.current = { onChange, onBreakpoints, onDiagnostics, onCursor, onRun }
   })
   const lastCounts = useRef('')
   /** Tell the parent each file's diagnostic counts, if they changed. */
@@ -110,6 +141,21 @@ export function CodeEditor({ files, active, initialValue, diagnostics, onChange,
     lastCounts.current = key
     callbacks.current.onDiagnostics(counts)
   })
+  const lastBreakpoints = useRef('')
+  /** Tell the parent every file's breakpoints, if they changed. */
+  const reportBreakpoints = useRef(() => {
+    const v = view.current
+    if (!v) return
+    const all: Breakpoints = {}
+    for (const [file, state] of [[shown.current, v.state] as const, ...parked.current]) {
+      const lines = breakpointLines(state)
+      if (lines.length > 0) all[file] = lines
+    }
+    const key = JSON.stringify(all)
+    if (key === lastBreakpoints.current) return
+    lastBreakpoints.current = key
+    callbacks.current.onBreakpoints(all)
+  })
 
   useEffect(() => {
     const runKeys = Prec.highest(
@@ -118,7 +164,10 @@ export function CodeEditor({ files, active, initialValue, diagnostics, onChange,
         { key: "Mod-'", run: () => (callbacks.current.onRun(), true) },
       ]),
     )
-    /** Syntax errors as you type, from the runtime's own parser (if it's built). */
+    /**
+     * Syntax errors as you type, from the runtime's own parser (if it's built).
+     * When it parses, also which lines can take a breakpoint.
+     */
     const syntaxCheck = linter(
       async (view) => {
         const name = shown.current
@@ -128,12 +177,17 @@ export function CodeEditor({ files, active, initialValue, diagnostics, onChange,
         } catch {
           return []
         }
-        return toDiagnostics(view.state.doc, checkSource(rt, { name, content: view.state.doc.toString() }))
+        const doc = view.state.doc
+        const content = doc.toString()
+        const lines = breakableLines(rt, content)
+        if (lines && view.state.doc === doc) view.dispatch({ effects: setBreakableLines.of(lines) })
+        return toDiagnostics(doc, checkSource(rt, { name, content }))
       },
       { delay: 300 },
     )
     extensions.current = [
       runKeys,
+      breakpoints(),
       lineNumbers(),
       foldGutter(),
       syntaxCheck,
@@ -166,6 +220,7 @@ export function CodeEditor({ files, active, initialValue, diagnostics, onChange,
       EditorView.updateListener.of((update) => {
         if (update.docChanged) callbacks.current.onChange(shown.current, update.state.doc.toString())
         if (update.docChanged || update.selectionSet) reportCursor(update.state, callbacks.current.onCursor)
+        if (breakpointsChanged(update.startState, update.state)) reportBreakpoints.current()
         reportCounts.current()
       }),
     ]
@@ -202,9 +257,11 @@ export function CodeEditor({ files, active, initialValue, diagnostics, onChange,
       shown.current = active
       v.setState(next)
       reportCursor(next, callbacks.current.onCursor)
+      revealPaused(v)
     }
     for (const file of [...states.keys()]) if (!files.includes(file)) states.delete(file)
     reportCounts.current()
+    reportBreakpoints.current()
     // initialValue is only read for files that just appeared.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [files, active])
@@ -219,6 +276,24 @@ export function CodeEditor({ files, active, initialValue, diagnostics, onChange,
     v.dispatch(setDiagnostics(v.state, forFile(shown.current, v.state.doc)))
     reportCounts.current()
   }, [diagnostics])
+
+  // Show the paused line in its file, and clear it everywhere else.
+  const pausedFile = paused?.file ?? null
+  const pausedLine = paused?.line ?? null
+  useEffect(() => {
+    const v = view.current
+    if (!v) return
+    const lineFor = (file: string) => (file === pausedFile ? pausedLine : null)
+    for (const [file, state] of parked.current) {
+      if (pausedLineOf(state) !== lineFor(file)) {
+        parked.current.set(file, state.update({ effects: setPausedLine.of(lineFor(file)) }).state)
+      }
+    }
+    if (pausedLineOf(v.state) !== lineFor(shown.current)) {
+      v.dispatch({ effects: setPausedLine.of(lineFor(shown.current)) })
+      revealPaused(v)
+    }
+  }, [pausedFile, pausedLine])
 
   useImperativeHandle(ref, () => ({
     setValue(file, value) {

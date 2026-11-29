@@ -2,21 +2,24 @@ use std::collections::HashSet;
 
 #[derive(Debug)]
 pub struct Debugger {
-    breakpoints: HashSet<u64>,       // set of line numbers
-    current_breakpoint: Option<u64>, // if None then it is not paused
+    breakpoints: HashSet<u64>, // set of line numbers
+    paused: Option<u64>,       // line it is paused before, if None then it is not paused
+    step_pending: bool,        // pause before the next statement, breakpoint or not
 }
 
 impl Debugger {
     pub fn new() -> Self {
         Self {
             breakpoints: HashSet::new(),
-            current_breakpoint: None,
+            paused: None,
+            step_pending: false,
         }
     }
 
     pub fn notify_will_execute(&mut self, line: u64) {
-        if self.breakpoints.contains(&line) {
-            self.current_breakpoint = Some(line)
+        if self.step_pending || self.breakpoints.contains(&line) {
+            self.step_pending = false;
+            self.paused = Some(line)
         }
     }
 
@@ -24,27 +27,32 @@ impl Debugger {
         &self.breakpoints
     }
 
-    pub fn current_breakpoint(&self) -> Option<u64> {
-        self.current_breakpoint
+    pub fn paused(&self) -> Option<u64> {
+        self.paused
     }
 
     pub fn add_breakpoint(&mut self, line: u64) {
         self.breakpoints.insert(line);
     }
 
+    /// does not unpause, even if paused on this line
     pub fn remove_breakpoint(&mut self, line: u64) {
         self.breakpoints.remove(&line);
-        if Some(line) == self.current_breakpoint {
-            self.current_breakpoint = None;
-        }
     }
 
+    /// does not unpause
     pub fn clear_breakpoints(&mut self) {
         self.breakpoints.clear();
-        self.current_breakpoint = None;
     }
 
+    /// run until the next breakpoint
+    pub fn resume(&mut self) {
+        self.paused = None;
+    }
+
+    /// run until the next statement
     pub fn step(&mut self) {
-        self.current_breakpoint = None;
+        self.paused = None;
+        self.step_pending = true;
     }
 }

@@ -12,12 +12,32 @@ export interface ParseError {
   /** `{:?}` of parser::ErrorCat, e.g. `AstError(ExpectedToken(RBrace))`. */
   readonly message: string
 }
+/** One run of one program, which can pause at breakpoints. Lines are 1-based. */
+export interface Session {
+  /** Can be called while running. */
+  set_breakpoints(lines: Uint32Array | number[]): void
+  /** Continue from a breakpoint. */
+  resume(): void
+  /** Continue from a breakpoint and pause again before the next statement. */
+  step(): void
+  /** Resolves when the program ends; rejects with a string if it fails. Call once. */
+  run(messages: BigInt64Array): Promise<void>
+  free(): void
+}
 export interface RuntimeModule {
   default(): Promise<unknown>
   /** Throws a ParseError. */
   check(source: string): void
-  /** Resolves to what the program printed. Throws a ParseError or a string. */
-  run(source: string, messages: BigInt64Array): Promise<string>
+  /** 1-based lines where a statement starts, ascending. Throws a ParseError. */
+  statement_lines(source: string): Uint32Array
+  /** Parses `source`; throws a ParseError. */
+  Session: new (
+    source: string,
+    /** Paused before running `line`, or (null) running again. */
+    onPause: (line: number | null) => void,
+    /** A line the program printed. */
+    onOutput: (stream: 'print' | 'debug', text: string) => void,
+  ) => Session
   ParseError: abstract new (...args: never[]) => ParseError
 }
 
@@ -112,6 +132,16 @@ export function toDiagnostic({ name, content }: SourceFile, e: ParseError): Sour
     column: start.column,
     endLine: end.line,
     endColumn: end.column,
+  }
+}
+
+/** Lines a breakpoint can go on (1-based), or null if `source` doesn't parse. */
+export function breakableLines(rt: RuntimeModule, source: string): number[] | null {
+  try {
+    return [...rt.statement_lines(source)]
+  } catch (e) {
+    if (e instanceof rt.ParseError) return null
+    throw e
   }
 }
 

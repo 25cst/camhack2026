@@ -108,6 +108,10 @@ impl ExecutorInstance {
     pub fn get_debugger(&self) -> Arc<Mutex<Debugger>> {
         self.state.debugger.clone()
     }
+
+    pub fn get_sender(&self) -> MessageSender {
+        self.state.get_sender()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -194,8 +198,8 @@ impl ProgramState {
                     .await
                     .notify_will_execute(statement.line());
 
-                while self.debugger.lock().await.current_breakpoint() == Some(statement.line()) {
-                    tokio::time::sleep(Duration::from_millis(50)).await;
+                while self.debugger.lock().await.paused() == Some(statement.line()) {
+                    crate::platform::sleep(Duration::from_millis(50)).await;
                 }
             }
 
@@ -204,10 +208,10 @@ impl ProgramState {
                     stack.extend(substatements.iter().rev());
                 }
                 StatementVariant::Debug(s) => {
-                    eprintln!("{}", s.evaluate(self).await?.value())
+                    crate::platform::debug(s.evaluate(self).await?.value())
                 }
                 StatementVariant::Print(s) => {
-                    println!("{}", s.evaluate(self).await?.value())
+                    crate::platform::print(s.evaluate(self).await?.value())
                 }
                 StatementVariant::If(expr, yes, no) => {
                     if expr.evaluate(self).await? == NumberChunk::new(0) {

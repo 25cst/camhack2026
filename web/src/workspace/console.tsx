@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { CloseIcon, PlusIcon, ResetIcon, Spinner } from '../components/icons'
+import { CloseIcon, PlayIcon, PlusIcon, ResetIcon, Spinner, StopIcon, SyncIcon } from '../components/icons'
 import { plural } from '../lib/plural'
 import type { Problem } from '../problems'
 import type { CaseStatus } from '../runner/protocol'
@@ -21,6 +21,8 @@ export function ConsoleBody({
   testCases,
   files,
   onOpenFile,
+  onRunCase,
+  onStop,
 }: {
   tab: ConsoleTab
   problem: Problem
@@ -29,6 +31,9 @@ export function ConsoleBody({
   files: WorkspaceFiles
   /** A file node in the diagram was clicked. */
   onOpenFile(name: string): void
+  /** Run (or rerun) just this case. */
+  onRunCase(i: number): void
+  onStop(): void
 }) {
   const { cases, selected } = testCases
   const runs = cases.map((inputs, i) => caseRun(run, i, inputs))
@@ -44,7 +49,6 @@ export function ConsoleBody({
           inputs={inputs}
           expected={testCases.expectedFor(inputs)}
           run={selectedRun}
-          runStatus={run.status}
           onChange={testCases.setInput}
         />
       )
@@ -80,7 +84,10 @@ export function ConsoleBody({
         active={selected}
         modified={testCases.modified}
         canRemove={testCases.isCustom}
+        canRun={run.status !== 'running'}
         onSelect={testCases.select}
+        onRun={onRunCase}
+        onStop={onStop}
         onAdd={testCases.add}
         onRemove={testCases.remove}
         onReset={testCases.reset}
@@ -115,10 +122,13 @@ const verdictColor: Partial<Record<Verdict, string>> = {
 /** Verdicts where no test case got to run. */
 const runLevel = new Set<Verdict>(['Compile Error', 'Runtime Unavailable', 'Internal Error'])
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({ label, aside, children }: { label: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <div className="mb-4">
-      <div className="mb-2 text-xs font-medium text-[rgb(239_242_246/0.6)]">{label}</div>
+      <div className="mb-2 flex items-center justify-between gap-2 text-xs font-medium text-[rgb(239_242_246/0.6)]">
+        {label}
+        {aside}
+      </div>
       {children}
     </div>
   )
@@ -144,6 +154,7 @@ function Empty({ children }: { children: ReactNode }) {
 
 /** The last run's overall verdict, for the console's tab bar. */
 export function RunVerdict({ run }: { run: RunState }) {
+  if (run.paused) return <span className="px-2 text-xs font-medium text-medium">Paused</span>
   if (run.status === 'running') {
     return (
       <span className="flex items-center gap-1.5 px-2 text-xs font-medium text-label-2">
@@ -164,7 +175,10 @@ function CaseList({
   active,
   modified,
   canRemove,
+  canRun,
   onSelect,
+  onRun,
+  onStop,
   onAdd,
   onRemove,
   onReset,
@@ -175,7 +189,11 @@ function CaseList({
   modified: boolean
   /** Only cases the player added can be removed. */
   canRemove(i: number): boolean
+  /** Nothing is running, so a single case can be. */
+  canRun: boolean
   onSelect(i: number): void
+  onRun(i: number): void
+  onStop(): void
   onAdd(): void
   onRemove(i: number): void
   onReset(): void
@@ -185,7 +203,7 @@ function CaseList({
       role="tablist"
       aria-orientation="vertical"
       aria-label="Test cases"
-      className="w-24 shrink-0 overflow-y-auto border-r border-border py-1"
+      className="w-32 shrink-0 overflow-y-auto border-r border-border py-1"
     >
       {runs.map((r, i) => {
         const status = r?.result?.status
@@ -209,26 +227,38 @@ function CaseList({
               className="absolute inset-0"
             />
             <span className="pointer-events-none">Case {i + 1}</span>
-            {/* The case's status, swapped for × on hover when it can be removed. */}
-            <span
-              className={`pointer-events-none flex size-3 items-center justify-center ${removable ? 'group-hover:hidden' : ''}`}
-            >
-              {r?.running ? (
+            <span className="pointer-events-none flex size-3 items-center justify-center">
+              {r?.paused ? (
+                <span className="size-2 rounded-full bg-medium" title="Paused" />
+              ) : r?.running ? (
                 <Spinner className="size-3 text-label-3" />
               ) : (
                 status && <span className={`size-2 rounded-full ${dotColor[status]}`} />
               )}
             </span>
-            {removable && (
-              <button
-                type="button"
-                onClick={() => onRemove(i)}
-                aria-label={`Remove case ${i + 1}`}
-                className="relative hidden size-3 items-center justify-center text-label-3 group-hover:flex hover:text-label-1"
-              >
-                <CloseIcon className="size-2.5" strokeWidth={3} />
-              </button>
-            )}
+            {/* Shown on hover at the row's end, like the job list on GitHub Actions. */}
+            <span className="relative ml-auto hidden items-center pr-1 group-hover:flex">
+              {r?.running ? (
+                <RowAction label="Stop" title="Stop" onClick={onStop}>
+                  <StopIcon />
+                </RowAction>
+              ) : (
+                canRun && (
+                  <RowAction
+                    label={`${status ? 'Rerun' : 'Run'} case ${i + 1}`}
+                    title={`${status ? 'Rerun' : 'Run'} this case`}
+                    onClick={() => onRun(i)}
+                  >
+                    {status ? <SyncIcon /> : <PlayIcon />}
+                  </RowAction>
+                )
+              )}
+              {removable && (
+                <RowAction label={`Remove case ${i + 1}`} title="Remove this case" onClick={() => onRemove(i)}>
+                  <CloseIcon strokeWidth={2.5} />
+                </RowAction>
+              )}
+            </span>
           </div>
         )
       })}
@@ -258,6 +288,21 @@ function CaseList({
   )
 }
 
+/** A borderless icon button, as GitHub shows on hover for re-running a job. */
+function RowAction({ label, title, onClick, children }: { label: string; title: string; onClick(): void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={title}
+      className="flex size-5 items-center justify-center rounded-md text-[14px] text-label-2 hover:bg-fill-4 hover:text-label-1"
+    >
+      {children}
+    </button>
+  )
+}
+
 /** Compile errors and the like: nothing ran, whichever case is selected. */
 function RunBanner({ run }: { run: RunState }) {
   if (!run.verdict || !runLevel.has(run.verdict) || !run.message) return null
@@ -270,10 +315,12 @@ function RunBanner({ run }: { run: RunState }) {
 
 // ------------------------------------------------------------------ Testcase
 
-function caseHeading(r: CaseRun, runStatus: RunState['status']): { text: string; color: string } | null {
+function caseHeading(r: CaseRun): { text: string; color: string } | null {
+  if (r.paused) return { text: `Paused at ${r.paused.file}, line ${r.paused.line}`, color: 'text-medium' }
   if (r.running) return { text: 'Running…', color: 'text-label-2' }
+  if (r.queued) return { text: 'Waiting…', color: 'text-label-3' }
   const result = r.result
-  if (!result) return runStatus === 'running' ? { text: 'Waiting…', color: 'text-label-3' } : null
+  if (!result) return null
   switch (result.status) {
     case 'passed':
       return { text: 'Passed', color: 'text-green-s' }
@@ -292,7 +339,6 @@ function TestcaseView({
   inputs,
   expected,
   run,
-  runStatus,
   onChange,
 }: {
   params: string[]
@@ -300,18 +346,19 @@ function TestcaseView({
   /** From the problem's tests; null for custom cases. */
   expected: string | null
   run: CaseRun | null
-  runStatus: RunState['status']
   onChange(param: string, value: string): void
 }) {
-  const heading = run && caseHeading(run, runStatus)
+  const heading = run && caseHeading(run)
   const result = run?.result
+  const [showDebug, setShowDebug] = useState(true)
+  const shown = run?.log.filter((l) => showDebug || l.stream === 'print') ?? []
 
   return (
     <div className="h-full overflow-y-auto px-5 py-4">
       {heading && (
         <div className="mb-4 flex items-baseline gap-2">
           <h2 className={`flex items-center gap-2 text-lg font-medium ${heading.color}`}>
-            {run.running && <Spinner className="size-4" />}
+            {run.running && !run.paused && <Spinner className="size-4" />}
             {heading.text}
           </h2>
           {result && <span className="text-xs text-label-3">Runtime: {Math.round(result.runtimeMs)} ms</span>}
@@ -333,16 +380,40 @@ function TestcaseView({
         </Field>
       ))}
 
-      {result?.error ? (
+      {run && !run.queued && (
+        // What it printed, in order, as it prints it; debug lines in italics.
+        <Field
+          label="Output"
+          aside={
+            <label className="flex cursor-pointer items-center gap-1.5 font-normal text-label-2 select-none">
+              <input
+                type="checkbox"
+                checked={showDebug}
+                onChange={(e) => setShowDebug(e.target.checked)}
+                className="size-3.5 cursor-pointer accent-blue-s"
+              />
+              Show debug messages
+            </label>
+          }
+        >
+          <ValueBox>
+            {shown.length === 0 ? (
+              <span className="text-label-3">(empty)</span>
+            ) : (
+              shown.map((l, i) => (
+                <div key={i} className={l.stream === 'debug' ? 'text-label-2 italic' : undefined}>
+                  {l.text || '\u00a0'}
+                </div>
+              ))
+            )}
+          </ValueBox>
+        </Field>
+      )}
+
+      {result?.error && (
         <Field label="Error">
           <ValueBox tone="error">{result.error}</ValueBox>
         </Field>
-      ) : (
-        result && (
-          <Field label="Output">
-            <ValueBox>{result.output || <span className="text-label-3">(empty)</span>}</ValueBox>
-          </Field>
-        )
       )}
 
       <Field label="Expected">
