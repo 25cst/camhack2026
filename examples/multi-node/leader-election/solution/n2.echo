@@ -1,0 +1,29 @@
+# Chang–Roberts. Every node sends its ID clockwise. A node passes on IDs
+# bigger than its own and swallows smaller ones, so only the largest ID
+# makes it all the way round. When a node gets its own ID back, it's the
+# leader and announces it with a second lap.
+#
+# messages:  ID            a candidate (1..1000)
+#            0x1000 + ID   "ID is the leader"
+#
+# reg = MYID, with the message on top while it's handled
+on_start {
+    reg = recv
+    send "node://n3/?n=" .. reg
+}
+
+on_message {
+    reg = recv * 0x10000 + reg
+    if reg / 0x10000 >= 0x1000 {
+        print reg / 0x10000 - 0x1000
+        # pass the news on, unless it's my own announcement coming home
+        if reg / 0x10000 - 0x1000 != (reg & 0xFFF) {
+            send "node://n3/?n=" .. reg / 0x10000
+        }
+    } else if reg / 0x10000 > (reg & 0xFFF) {
+        send "node://n3/?n=" .. reg / 0x10000
+    } else if reg / 0x10000 == (reg & 0xFFF) {
+        send "node://n3/?n=" .. 0x1000 + (reg & 0xFFF)
+    }
+    reg = reg & 0xFFFF
+}

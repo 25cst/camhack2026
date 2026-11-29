@@ -1,0 +1,5 @@
+# You receive pick. Answer each guess with -1 (too high), 1 (too low) or
+# 0 (right), sent to node://guesser/. Print how many guesses you got.
+on_message {
+
+}

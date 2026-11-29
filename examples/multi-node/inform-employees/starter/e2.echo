@@ -1,0 +1,5 @@
+# Employee 2. You receive manager[2] (-1 if you're the head), then
+# informTime[2]. Print the minute you hear the news.
+on_message {
+
+}

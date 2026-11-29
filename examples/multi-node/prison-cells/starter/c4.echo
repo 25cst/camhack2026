@@ -1,0 +1,4 @@
+# Cell 4. You receive cells[4], then n. You can only send to c3 and c5.
+on_message {
+
+}

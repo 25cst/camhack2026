@@ -1,0 +1,12 @@
+{
+  "params": ["gen"],
+  "cases": [
+    { "inputs": {"gen": "[10]"}, "expected": "2\n3\n5\n7" },
+    { "inputs": {"gen": "[2]"}, "expected": "2" },
+    { "inputs": {"gen": "[3]"}, "expected": "2\n3" },
+    { "inputs": {"gen": "[30]"}, "expected": "2\n3\n5\n7\n11\n13\n17\n19\n23\n29" },
+    { "inputs": {"gen": "[20]"}, "expected": "2\n3\n5\n7\n11\n13\n17\n19" },
+    { "inputs": {"gen": "[13]"}, "expected": "2\n3\n5\n7\n11\n13" },
+    { "inputs": {"gen": "[29]"}, "expected": "2\n3\n5\n7\n11\n13\n17\n19\n23\n29" }
+  ]
+}

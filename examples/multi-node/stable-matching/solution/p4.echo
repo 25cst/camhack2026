@@ -1,0 +1,40 @@
+# Proposer 4. Propose to the receivers in order of preference, moving
+# down the list each time one rejects me. My partner is whoever I'm
+# proposing to when the matching is over, and a receiver tells me when
+# that is.
+#
+# messages:  my preferences, best first (the input, 1..n)
+#            0           rejected: try the next one
+#            0x10 + R    it's over, and I'm matched with R
+#
+# A proposal says who it's from twice: as my number, so the receiver can
+# answer, and as 4^(me - 1), which is where my rank sits in its RANKS.
+#
+# reg (bits):  0-11  LIST     the receivers I haven't tried, 3 bits each,
+#                             next one lowest
+#              12-23 POS      where the next input value goes in LIST
+#              24-27 TARGET   who I'm proposing to now
+#              28    STARTED
+#              32-   the message being handled
+
+on_message {
+    reg = recv * 0x100000000 + reg
+    if reg / 0x100000000 >= 0x10 {
+        print reg / 0x1000000 & 0xF
+    } else if reg / 0x100000000 == 0 {
+        reg = (reg & 0xFFFFFFFF) - (reg & 0xF000FFF) + (reg & 7) * 0x1000000 + (reg & 0xFFF) / 8
+        invoke propose
+    } else if reg & 0x10000000 {
+        # LIST += value * POS, POS * 8
+        reg = reg + reg / 0x100000000 * (reg / 0x1000 & 0xFFF) + (reg / 0x1000 & 0xFFF) * 7 * 0x1000
+    } else {
+        # my first choice: propose right away
+        reg = reg + reg / 0x100000000 * 0x1000000 + 0x10000000 + 0x1000
+        invoke propose
+    }
+    reg = reg & 0xFFFFFFFF
+}
+
+propose {
+    send "node://r" .. (reg / 0x1000000 & 0xF) .. "/?n=" .. 0x1000 + 4 * 0x100 + 64
+}

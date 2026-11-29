@@ -1,0 +1,7 @@
+# Both numbers have at most 4 digits, so all that reaches d4 is the carry
+# out of d3.
+on_message {
+    if recv == 0x11 {
+        print 1
+    }
+}

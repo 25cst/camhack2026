@@ -1,0 +1,64 @@
+# Cell 3. Every day, each cell tells its neighbours its state, and moves
+# on to the next day once it has heard from them for today. A neighbour
+# can never be more than one day ahead: to finish day d + 1 it needs my
+# state for day d + 1, which I haven't sent yet. So for each side there's
+# one slot for today and one for tomorrow, and that's always enough.
+#
+# messages:  SENDER * 0x100 + DAY * 2 + BIT
+#
+# reg (bits):  0 BIT    4-7 DAY    8-11 N
+#              12-13 / 14-15  left neighbour today / tomorrow
+#              16-17 / 18-19  right neighbour today / tomorrow
+#              32-  the message being handled
+# A slot holds 2 + bit once it's filled, 0 while it's empty.
+
+on_start {
+    reg = recv + recv * 0x10
+    if reg / 0x10 > 0 {
+        # From day 1 on the cells repeat every 14 days, so a huge n can be
+        # cut down to (n - 1) % 14 + 1.
+        reg = (reg & 1) + ((reg / 0x10 - 1) - (reg / 0x10 - 1) / 14 * 14 + 1) * 0x100
+        invoke tell
+    } else {
+        print reg
+    }
+}
+
+on_message {
+    reg = recv * 0x100000000 + reg
+    if reg / 0x10000000000 == 2 {
+        if (reg / 0x200000000 & 0x7F) == (reg / 0x10 & 0xF) {
+            reg = (reg & 0xFFFFFFFF) + (2 + (reg / 0x100000000 & 1)) * 0x1000
+        } else {
+            reg = (reg & 0xFFFFFFFF) + (2 + (reg / 0x100000000 & 1)) * 0x4000
+        }
+    } else {
+        if (reg / 0x200000000 & 0x7F) == (reg / 0x10 & 0xF) {
+            reg = (reg & 0xFFFFFFFF) + (2 + (reg / 0x100000000 & 1)) * 0x10000
+        } else {
+            reg = (reg & 0xFFFFFFFF) + (2 + (reg / 0x100000000 & 1)) * 0x40000
+        }
+    }
+    invoke step
+}
+
+step {
+    if (reg / 0x1000 & 3) * (reg / 0x10000 & 3) {
+        # Both neighbours' states for today are in. Tomorrow I'm occupied
+        # if they match, and tomorrow's slots become today's.
+        reg = reg - (reg & 1) + ((reg / 0x1000 & 3) == (reg / 0x10000 & 3)) + 0x10
+        reg = (reg & 0xFFF) + (reg / 0x4000 & 3) * 0x1000 + (reg / 0x40000 & 3) * 0x10000
+        if (reg / 0x10 & 0xF) == (reg / 0x100 & 0xF) {
+            print reg & 1
+        } else {
+            invoke tell
+            # tomorrow's states may all be here already
+            invoke step
+        }
+    }
+}
+
+tell {
+    send "node://c2/?n=" .. 3 * 0x100 + (reg / 0x10 & 0xF) * 2 + (reg & 1)
+    send "node://c4/?n=" .. 3 * 0x100 + (reg / 0x10 & 0xF) * 2 + (reg & 1)
+}

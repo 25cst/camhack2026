@@ -1,0 +1,13 @@
+{
+  "params": ["f1"],
+  "cases": [
+    { "inputs": {"f1": "[5,2]"}, "expected": "3\n1\n5\n2\n4" },
+    { "inputs": {"f1": "[6,5]"}, "expected": "6\n4\n5\n2\n1\n3" },
+    { "inputs": {"f1": "[1,1]"}, "expected": "1" },
+    { "inputs": {"f1": "[9,1]"}, "expected": "1\n2\n3\n4\n5\n6\n7\n8\n9" },
+    { "inputs": {"f1": "[9,9]"}, "expected": "2\n7\n3\n5\n6\n4\n8\n9\n1" },
+    { "inputs": {"f1": "[7,3]"}, "expected": "6\n3\n1\n7\n5\n2\n4" },
+    { "inputs": {"f1": "[4,4]"}, "expected": "2\n4\n3\n1" },
+    { "inputs": {"f1": "[8,2]"}, "expected": "8\n1\n5\n2\n7\n3\n6\n4" }
+  ]
+}

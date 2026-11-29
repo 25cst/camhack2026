@@ -1,0 +1,4 @@
+# Receives nums. Get each color to a node that prints it.
+on_message {
+
+}

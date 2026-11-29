@@ -1,0 +1,35 @@
+# Friend 4.
+#
+# One token goes round the circle. Only its holder does anything, so the
+# network can't reorder anything.
+#
+# token (bits):  0-3 N   4-7 K   8-11 COUNT   12-15 OUT
+#   COUNT  friends counted so far this turn
+#   OUT    friends who have left so far
+#
+# reg = LEFT * 0x10000 + the token being handled. LEFT = 1 once I've left
+# the circle, after which I just pass the token on.
+
+on_message {
+    reg = (reg & 0x10000) + recv
+    if reg & 0x10000 {
+        invoke pass
+    } else if (reg / 0x1000 & 0xF) == (reg & 0xF) - 1 {
+        # everyone else has left: I win
+        print reg & 0xF
+    } else if (reg / 0x100 & 0xF) + 1 == (reg / 0x10 & 0xF) {
+        # I'm the k-th: leave, and the count starts again after me
+        print (reg / 0x1000 & 0xF) + 1
+        reg = (reg & 0xF0FF) + 0x1000 + 0x10000
+        invoke pass
+    } else {
+        reg = reg + 0x100
+        invoke pass
+    }
+}
+
+# Hand the token to the next friend: f5, or f1 if I'm friend n.
+pass {
+    send "node://f" .. 4 - 4 / (reg & 0xF) * (reg & 0xF) + 1 .. "/?n=" .. (reg & 0xFFFF)
+    reg = reg & 0x10000
+}

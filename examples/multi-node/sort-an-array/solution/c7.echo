@@ -1,0 +1,8 @@
+# The last cell. With n <= 8 it only ever gets one value (and a count of
+# 1, which it can ignore).
+on_message {
+    reg = recv
+    if reg < 0x1000 {
+        print reg - 1000
+    }
+}

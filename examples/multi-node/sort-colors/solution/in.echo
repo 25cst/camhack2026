@@ -1,0 +1,6 @@
+# Send each color to the node of the same name. c0 prints before c1, and
+# c1 before c2, so the output comes out sorted.
+on_message {
+    reg = recv
+    send "node://c" .. reg .. "/?n=" .. reg
+}

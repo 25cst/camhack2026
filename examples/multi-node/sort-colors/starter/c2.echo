@@ -1,0 +1,4 @@
+# c2's lines are printed after c1's (and in.echo's come last).
+on_message {
+
+}

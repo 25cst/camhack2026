@@ -1,0 +1,12 @@
+# Tell c0 how many values to expect, then feed it the values, shifted by
+# 1000 so they're never negative.
+#
+# messages to a cell:  value + 1000   (0..2000)
+#                      0x1000 + K     "you'll get K values in all"
+on_start {
+    send "node://c0/?n=" .. 0x1000 + recv
+}
+
+on_message {
+    send "node://c0/?n=" .. recv + 1000
+}

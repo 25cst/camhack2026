@@ -1,0 +1,4 @@
+# c1's lines are printed after c0's and before c2's.
+on_message {
+
+}

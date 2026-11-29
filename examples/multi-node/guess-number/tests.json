@@ -1,0 +1,14 @@
+{
+  "params": ["guesser", "picker"],
+  "links": {"guesser": ["picker"], "picker": ["guesser"]},
+  "cases": [
+    { "inputs": {"guesser": "[10]", "picker": "[6]"}, "expected": "6\n3" },
+    { "inputs": {"guesser": "[1]", "picker": "[1]"}, "expected": "1\n1" },
+    { "inputs": {"guesser": "[2]", "picker": "[1]"}, "expected": "1\n1" },
+    { "inputs": {"guesser": "[2]", "picker": "[2]"}, "expected": "2\n2" },
+    { "inputs": {"guesser": "[100000000]", "picker": "[1]"}, "expected": "1\n26" },
+    { "inputs": {"guesser": "[100000000]", "picker": "[100000000]"}, "expected": "100000000\n27" },
+    { "inputs": {"guesser": "[100000000]", "picker": "[31415926]"}, "expected": "31415926\n23" },
+    { "inputs": {"guesser": "[1000]", "picker": "[500]"}, "expected": "500\n1" }
+  ]
+}

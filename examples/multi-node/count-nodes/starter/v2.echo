@@ -1,0 +1,5 @@
+# Node 2. You receive your neighbours' indices (or nothing, if you're not
+# in the graph), and can only send to those neighbours.
+on_message {
+
+}

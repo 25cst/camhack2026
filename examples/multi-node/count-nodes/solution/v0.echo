@@ -1,0 +1,89 @@
+# v0 starts the echo algorithm. It sends EXPLORE to each neighbour as it
+# reads them. Every node then hears exactly once from each of its
+# neighbours: its parent and the nodes that aren't its children send
+# EXPLORE, and its children send ECHO with their subtree's size. Once v0
+# has heard from all of its neighbours, it knows n, prints it, and floods
+# a RESULT so everyone else can print it too.
+#
+# messages:  0..7        my neighbours, the input (always first in my queue)
+#            0x10 + s    EXPLORE, from v<s>
+#            0x20 + m    ECHO: a subtree of m nodes
+#            0x30 + n    RESULT: there are n nodes
+#
+# reg (bits):  0-7   NBRS     bit j set if v<j> is a neighbour
+#              8-11  PARENT
+#              12    VISITED
+#              13    DONE
+#              14    KIND     what fan sends: 0 EXPLORE, 1 RESULT
+#              16-19 PENDING  neighbours I haven't heard from yet
+#              20-23 TOTAL    nodes below me so far, then n once known
+#              24-27 J        fan's cursor: a neighbour index...
+#              28-36 B        ...and its bit, 2^J
+#              40-   the message being handled
+
+on_message {
+    reg = recv * 0x10000000000 + reg
+    if reg / 0x10000000000 < 0x10 {
+        invoke neighbour
+    } else if reg / 0x10000000000 < 0x20 {
+        invoke explore
+    } else if reg / 0x10000000000 < 0x30 {
+        # ECHO: count the subtree
+        reg = reg + (reg / 0x10000000000 - 0x20) * 0x100000 - 0x10000
+        invoke check
+    } else if (reg & 0x2000) == 0 {
+        # RESULT, the first time: print it and pass it on
+        reg = (reg - (reg & 0xF00000)) + (reg / 0x10000000000 - 0x30) * 0x100000 + 0x2000 + 0x4000
+        print reg / 0x100000 & 0xF
+        invoke fan
+    }
+    reg = reg & 0xFFFFFFFFFF
+}
+
+# Read one neighbour index from the input: set its bit (2^j, by table,
+# since there's no shift) and expect one message from it.
+neighbour {
+    reg = reg + 0x10000
+        + (reg / 0x10000000000 == 0) + (reg / 0x10000000000 == 1) * 2
+        + (reg / 0x10000000000 == 2) * 4 + (reg / 0x10000000000 == 3) * 8
+        + (reg / 0x10000000000 == 4) * 16 + (reg / 0x10000000000 == 5) * 32
+        + (reg / 0x10000000000 == 6) * 64 + (reg / 0x10000000000 == 7) * 128
+    send "node://v" .. reg / 0x10000000000 .. "/?n=" .. 0x10
+    reg = reg | 0x1000
+}
+
+# I start out visited, so every EXPLORE I get counts as an empty answer.
+explore {
+    reg = reg - 0x10000
+    invoke check
+}
+
+check {
+    if (reg / 0x10000 & 0xF) == 0 {
+        # all my neighbours have answered: n is everything below me, plus me
+        reg = reg + 0x100000 + 0x2000 + 0x4000
+        print reg / 0x100000 & 0xF
+        invoke fan
+    }
+}
+
+# Send to my neighbours: RESULT to all of them if KIND is 1, else EXPLORE
+# to all but my parent. J walks 0..7 with B = 2^J alongside it.
+fan {
+    reg = (reg & 0xFFFFFF) + 0x10000000
+    invoke fan_step
+}
+
+fan_step {
+    if reg & reg / 0x10000000 {
+        if reg & 0x4000 {
+            send "node://v" .. (reg / 0x1000000 & 0xF) .. "/?n=" .. 0x30 + (reg / 0x100000 & 0xF)
+        } else if (reg / 0x1000000 & 0xF) != (reg / 0x100 & 0xF) {
+            send "node://v" .. (reg / 0x1000000 & 0xF) .. "/?n=" .. 0x10 + 0
+        }
+    }
+    if reg / 0x10000000 < 0x80 {
+        reg = reg + reg / 0x10000000 * 0x10000000 + 0x1000000
+        invoke fan_step
+    }
+}

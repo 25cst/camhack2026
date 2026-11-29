@@ -1,0 +1,18 @@
+# Send 2, 3, ..., N into the sieve, one at a time: the next number goes
+# only after the last one has been dealt with. With one number in flight
+# the network can't reorder anything, so every filter sees its numbers in
+# increasing order.
+#
+# reg = N * 0x100 + LAST, the number sent last. Every filter acks with 0.
+on_start {
+    reg = recv * 0x100 + 2
+    send "node://f0/?n=2"
+}
+
+on_message {
+    reg = reg + recv
+    if (reg & 0xFF) < reg / 0x100 {
+        reg = reg + 1
+        send "node://f0/?n=" .. (reg & 0xFF)
+    }
+}

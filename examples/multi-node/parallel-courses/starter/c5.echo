@@ -1,0 +1,5 @@
+# Course 5. You receive time[5], then the courses you require, then 0.
+# Print the month you finish.
+on_message {
+
+}

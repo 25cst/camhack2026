@@ -1,0 +1,20 @@
+# Filter 6. The first number to reach me is a prime: keep it and print it.
+# After that, drop its multiples and pass everything else on to f7.
+# Whichever filter a number stops at acks gen, so gen sends the next one.
+#
+# reg = PRIME (0 until the first number arrives), with the number being
+# handled on top
+on_message {
+    reg = recv * 0x100 + reg
+    if (reg & 0xFF) == 0 {
+        reg = reg / 0x100
+        print reg
+        send "node://gen/?n=0"
+    } else if reg / 0x100 - reg / 0x100 / (reg & 0xFF) * (reg & 0xFF) == 0 {
+        reg = reg & 0xFF
+        send "node://gen/?n=0"
+    } else {
+        send "node://f7/?n=" .. reg / 0x100
+        reg = reg & 0xFF
+    }
+}

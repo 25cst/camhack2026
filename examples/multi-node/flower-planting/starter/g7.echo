@@ -1,0 +1,5 @@
+# Garden 7. You receive your neighbours' labels, then 0. You can only
+# send to your neighbours. Print your flower type.
+on_message {
+
+}

@@ -12,6 +12,9 @@ against mock servers, giving the expected output.
 `EXPLANATIONS.md` walks through every program, and ends with a survey of
 further ping-based algorithms.
 
+`multi-node/` holds LeetCode-style problems where every file is a node,
+with tests and solutions. See `multi-node/README.md`.
+
 The programs assume two servers. Both ignore extra query parameters:
 
 | endpoint              | effect                     | reply      |

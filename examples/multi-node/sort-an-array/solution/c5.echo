@@ -1,0 +1,37 @@
+# Cell 5 keeps the smallest value it has seen and passes every other
+# value on to c6. That's order-independent: whatever order things
+# arrive in, c0 ends up with the minimum and c1 receives exactly the rest.
+# So cell i holds the (i+1)-th smallest once it has had all K = n - i of
+# its values, and file order prints them sorted.
+#
+# The count can arrive before or after the values, so count what arrives
+# rather than waiting for an end marker, which could overtake values in
+# flight.
+#
+# reg (bits):  0-11 HELD   12 HAS   16-19 GOT   20-23 K (0 = not known yet)
+#              32-  the message being handled
+on_message {
+    reg = recv * 0x100000000 + reg
+    if reg / 0x100000000 >= 0x1000 {
+        # the count: pass the next cell's on
+        reg = (reg & 0xFFFFFFFF) + (reg / 0x100000000 - 0x1000) * 0x100000
+        if (reg / 0x100000 & 0xF) > 1 {
+            send "node://c6/?n=" .. 0x1000 + (reg / 0x100000 & 0xF) - 1
+        }
+    } else if reg & 0x1000 {
+        # a value, and I'm holding one: keep the smaller, pass the larger
+        if reg / 0x100000000 < (reg & 0xFFF) {
+            send "node://c6/?n=" .. (reg & 0xFFF)
+            reg = (reg & 0xFFFFF000) + reg / 0x100000000 + 0x10000
+        } else {
+            send "node://c6/?n=" .. reg / 0x100000000
+            reg = (reg & 0xFFFFFFFF) + 0x10000
+        }
+    } else {
+        # my first value
+        reg = (reg & 0xFFFFFFFF) + reg / 0x100000000 + 0x1000 + 0x10000
+    }
+    if (reg / 0x10000 & 0xF) == (reg / 0x100000 & 0xF) {
+        print (reg & 0xFFF) - 1000
+    }
+}

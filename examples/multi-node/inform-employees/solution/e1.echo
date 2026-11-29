@@ -1,0 +1,66 @@
+# Employee 1 only knows its own manager, and a manager has to know who
+# to pass the news to, so each employee starts by telling its manager
+# "I report to you". The news and those reports can arrive in either
+# order. A manager who has already heard the news tells a late report
+# straight away, and otherwise remembers the report for when the news
+# comes.
+#
+# messages:  M                            the news, heard at minute M
+#            0x10000 + EMP * 0x100 + BIT  EMP reports to me (BIT = 2^EMP)
+#
+# reg (bits):  0-11  TIME     my informTime (manager + 1 until it's read)
+#              12-19 REPORTS  bit j set if e<j> reports to me
+#              20    HEARD
+#              21-22 READ     input values read so far
+#              24-36 MINUTE   when I heard the news
+#              40-   the message being handled, then fan's cursor:
+#                    J (40-43) and B = 2^J (44-52)
+
+on_message {
+    if (reg / 0x200000 & 3) == 0 {
+        # input: my manager, -1 for the head
+        reg = recv + 1 + 0x200000
+    } else if (reg / 0x200000 & 3) == 1 {
+        # input: my informTime
+        if (reg & 0xFFF) == 0 {
+            # I'm the head, so I know the news at minute 0
+            reg = recv + 0x400000 + 0x100000
+            print 0
+        } else {
+            send "node://e" .. (reg & 0xFFF) - 1 .. "/?n=" .. 0x10000 + 1 * 0x100 + 2
+            reg = recv + 0x400000
+        }
+    } else {
+        reg = recv * 0x10000000000 + reg
+        if reg / 0x10000000000 >= 0x10000 {
+            reg = reg | (reg / 0x10000000000 & 0xFF) * 0x1000
+            if reg & 0x100000 {
+                send "node://e" .. (reg / 0x10000000000 & 0xF00) / 0x100
+                    .. "/?n=" .. (reg / 0x1000000 & 0x1FFF) + (reg & 0xFFF)
+            }
+            reg = reg & 0xFFFFFFFFFF
+        } else {
+            reg = (reg & 0xFFFFFFFFFF) + reg / 0x10000000000 * 0x1000000 + 0x100000
+            print reg / 0x1000000 & 0x1FFF
+            invoke fan
+            reg = reg & 0xFFFFFFFFFF
+        }
+    }
+}
+
+# Pass the news to everyone in REPORTS, at the minute they'll hear it.
+fan {
+    reg = (reg & 0xFFFFFFFFFF) + 0x100000000000
+    invoke fan_step
+}
+
+fan_step {
+    if reg / 0x1000 & reg / 0x100000000000 {
+        send "node://e" .. (reg / 0x10000000000 & 0xF)
+            .. "/?n=" .. (reg / 0x1000000 & 0x1FFF) + (reg & 0xFFF)
+    }
+    if reg / 0x100000000000 < 0x80 {
+        reg = reg + reg / 0x100000000000 * 0x100000000000 + 0x10000000000
+        invoke fan_step
+    }
+}

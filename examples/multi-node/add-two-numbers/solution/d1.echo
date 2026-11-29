@@ -1,0 +1,22 @@
+# Place 1. Own digits (0..9) arrive first, then the carry from d0,
+# sent as 0x10 + carry so it can't be mistaken for a digit. With no
+# digits of my own, I'm past the end of both numbers, and the carry is
+# the last digit of the sum (if it's 1).
+#
+# reg = SEEN * 0x100 + SUM, with the message on top while it's handled
+on_message {
+    reg = recv * 0x10000 + reg
+    if reg / 0x10000 < 0x10 {
+        # a digit
+        reg = (reg & 0xFFFF) + reg / 0x10000 + 0x100
+    } else {
+        # the carry
+        reg = (reg & 0xFFFF) + reg / 0x10000 - 0x10
+        if reg / 0x100 == 2 {
+            print (reg & 0xFF) - (reg & 0xFF) / 10 * 10
+            send "node://d2/?n=" .. 0x10 + (reg & 0xFF) / 10
+        } else if reg == 1 {
+            print 1
+        }
+    }
+}

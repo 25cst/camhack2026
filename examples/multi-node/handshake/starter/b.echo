@@ -1,0 +1,5 @@
+# Your input is y. Print x + y, where x is a's input.
+# send "node://a/?n=" .. reg  puts reg on a's queue.
+on_message {
+
+}

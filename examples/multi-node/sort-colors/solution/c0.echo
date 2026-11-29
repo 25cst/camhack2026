@@ -1,0 +1,4 @@
+# Everything that arrives here is a 0.
+on_message {
+    print recv
+}

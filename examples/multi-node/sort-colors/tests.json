@@ -1,0 +1,10 @@
+{
+  "params": ["in"],
+  "cases": [
+    { "inputs": {"in": "[2,0,2,1,1,0]"}, "expected": "0\n0\n1\n1\n2\n2" },
+    { "inputs": {"in": "[2,0,1]"}, "expected": "0\n1\n2" },
+    { "inputs": {"in": "[1]"}, "expected": "1" },
+    { "inputs": {"in": "[2,2,2,2]"}, "expected": "2\n2\n2\n2" },
+    { "inputs": {"in": "[1,2,0,0,2,1,0,2,1,1]"}, "expected": "0\n0\n0\n1\n1\n1\n1\n2\n2\n2" }
+  ]
+}

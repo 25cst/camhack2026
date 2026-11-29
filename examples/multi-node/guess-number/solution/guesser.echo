@@ -1,0 +1,30 @@
+# Binary search, asking picker about the middle of [LO, HI] each time.
+#
+# reg (bits):  0-26 LO   28-54 HI   56- picker's reply + 1, while it's handled
+# MID = LO + (HI - LO) / 2
+on_start {
+    reg = 1 + recv * 0x10000000
+    invoke ask
+}
+
+on_message {
+    reg = (recv + 1) * 0x100000000000000 + reg
+    if reg / 0x100000000000000 == 1 {
+        # 0: MID is the pick
+        print (reg & 0x7FFFFFF) + ((reg / 0x10000000 & 0x7FFFFFF) - (reg & 0x7FFFFFF)) / 2
+    } else if reg / 0x100000000000000 == 0 {
+        # -1: too high, so HI = MID - 1
+        reg = (reg & 0x7FFFFFF)
+            + ((reg & 0x7FFFFFF) + ((reg / 0x10000000 & 0x7FFFFFF) - (reg & 0x7FFFFFF)) / 2 - 1) * 0x10000000
+        invoke ask
+    } else {
+        # 1: too low, so LO = MID + 1
+        reg = (reg / 0x10000000 & 0x7FFFFFF) * 0x10000000
+            + (reg & 0x7FFFFFF) + ((reg / 0x10000000 & 0x7FFFFFF) - (reg & 0x7FFFFFF)) / 2 + 1
+        invoke ask
+    }
+}
+
+ask {
+    send "node://picker/?n=" .. (reg & 0x7FFFFFF) + ((reg / 0x10000000 & 0x7FFFFFF) - (reg & 0x7FFFFFF)) / 2
+}

@@ -1,0 +1,4 @@
+# Receives n, then the n numbers. You can only send to c0.
+on_message {
+
+}

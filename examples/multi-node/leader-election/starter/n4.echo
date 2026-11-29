@@ -1,0 +1,4 @@
+# Node 4. You receive your ID. You can only send to n0.
+on_message {
+
+}

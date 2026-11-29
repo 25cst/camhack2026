@@ -1,0 +1,5 @@
+# Friend 1.
+# You receive n, then k.
+on_message {
+
+}
