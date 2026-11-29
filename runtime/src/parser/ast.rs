@@ -4,7 +4,7 @@ use super::common::*;
 use super::lex::{Token, TokenData};
 use crate::definitions::*;
 use crate::parser::lex::TokenData::{
-    Assign, Concat_, Divide, Ident, LBrace, LPar, Minus, Number, Plus, RBrace, RPar, Str, Times,
+    Assign, Concat_, Divide, Eq, Ge, Gt, Ident, LBrace, LPar, Le, Lt, Minus, Neq, Number, Plus, RBrace, RPar, Str, Times,
 };
 
 pub type Error = ErrorWithRegion<ErrorCat>;
@@ -146,8 +146,28 @@ impl AstGen {
     // 2. + - (unary)
     // 3. * /
     // 4. + -
-    // 5. .. (concat)
+    // 5. comparisons  <- Note: this is quite unusual but makes sense given we only allow int comparisons
+    // 6. .. (concat)
     fn parse_number_expr(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
+        let (mut i, mut expr) = self.parse_expr_term(i)?;
+        // Omega Crazy Rust syntax omg what?!
+        while let Some((i2, _t, td @ (Eq | Neq | Gt | Lt | Le | Ge))) = self.maybe_consume(i) {
+            i = i2;
+            let (i2, expr_inner) = self.parse_expr_term(i)?;
+            i = i2;
+            expr = match td {
+                Eq => NumberExpr::Eq(Box::new(expr), Box::new(expr_inner)),
+                Neq => NumberExpr::Neq(Box::new(expr), Box::new(expr_inner)),
+                Lt => NumberExpr::Lt(Box::new(expr), Box::new(expr_inner)),
+                Gt => NumberExpr::Gt(Box::new(expr), Box::new(expr_inner)),
+                Le => NumberExpr::Leq(Box::new(expr), Box::new(expr_inner)),
+                Ge => NumberExpr::Geq(Box::new(expr), Box::new(expr_inner)),
+                _ => expr,  // would like to unreachable!() here but policy is that we should not panic
+            };
+        }
+        Ok((i, expr))
+    }
+    fn parse_number_algebra(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
         let (mut i, mut expr) = self.parse_expr_term(i)?;
         // Omega Crazy Rust syntax omg what?!
         while let Some((i2, _t, td @ (Plus | Minus))) = self.maybe_consume(i) {
