@@ -57,7 +57,7 @@ impl AstGen {
     fn parse_block(&self, mut i: usize) -> Result<(usize, Statement), Error> {
         let (mut i, lbr_tok) = self.expect_consume_t_ex(i, LBrace)?;
         let mut smts = Vec::new();
-        while self.get(i).map(|v| &v.data) == Some(&RBrace) {
+        while self.get(i).map(|v| &v.data) != Some(&RBrace) {
             let (i2, smt) = self.parse_smt(i)?;
             i = i2;
             smts.push(smt);

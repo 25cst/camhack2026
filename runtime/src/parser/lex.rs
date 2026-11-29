@@ -136,7 +136,7 @@ mod lex_impl {
     pub type Error = ErrorWithRegion<ErrorCat>;
 
     pub enum ErrorCat {
-        IAmError,
+        InvalidToken,
         NonTermString,
         InvalidInt,
     }
@@ -174,7 +174,7 @@ mod lex_impl {
                 } else if c == '#' {
                     i = self.t_skip_line_comment(i);
                 } else if c.is_whitespace() {
-                    continue;
+                    i += 1;
                 } else if c == '"' {
                     // Strings only with "". Sue me.
                     i = self.t_string(i)?;
@@ -182,6 +182,8 @@ mod lex_impl {
                     i = self.t_number(i)?;
                 } else if is_xid_start(c) {
                     i = self.t_indent(i)?;
+                } else {
+                    return ErrorCat::InvalidToken.with(Region::new(i, i + 1)).into();
                 }
             }
             return Result::Ok(self.tokens);
@@ -242,8 +244,8 @@ mod lex_impl {
                         ),
                     );
                 } else {
-                    i += 1;
                     v_chars.push(self[i]);
+                    i += 1;
                 }
             }
         }
