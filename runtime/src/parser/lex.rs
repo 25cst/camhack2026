@@ -29,6 +29,8 @@ pub enum TokenData {
     Bitand,
     Bitxor,
     Bitor,
+    Bitnot,
+    Not,
     Concat_,
     // comparisons
     Eq,
@@ -66,6 +68,8 @@ impl From<lex_impl::TokenData> for Option<TokenData> {
             ITokenData::Bitand => Some(TokenData::Bitand),
             ITokenData::Bitxor => Some(TokenData::Bitxor),
             ITokenData::Bitor => Some(TokenData::Bitor),
+            ITokenData::Bitnot => Some(TokenData::Bitnot),
+            ITokenData::Not => Some(TokenData::Not),
             ITokenData::Concat_ => Some(TokenData::Concat_),
             // comparisons
             ITokenData::Eq => Some(TokenData::Eq),
@@ -130,6 +134,8 @@ mod lex_impl {
         Bitand,
         Bitxor,
         Bitor,
+        Bitnot,
+        Not,
         Concat_,
         // comparisons
         Eq,
@@ -235,6 +241,8 @@ mod lex_impl {
                 ('&', TokenData::Bitand),
                 ('^', TokenData::Bitxor),
                 ('|', TokenData::Bitor),
+                ('~', TokenData::Bitnot),
+                ('!', TokenData::Not),
                 ('=', TokenData::Assign),
                 ('<', TokenData::Lt),
                 ('>', TokenData::Gt),

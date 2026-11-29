@@ -150,7 +150,7 @@ impl AstGen {
 
     // Expression operator precedence, most to least binding:
     // 1. grouping () {}
-    // 2. + - (unary)
+    // 2. + - ~ ! (unary)
     // 3. * / %
     // 4. + -
     // 5. & (bitwise)
@@ -243,7 +243,7 @@ impl AstGen {
     }
     fn parse_maybe_unary_chain(&self, mut i: usize) -> Result<(usize, NumberExpr), Error> {
         let mut unaries = Vec::new();
-        while let Some((i2, _t, td @ (Plus | Minus))) = self.maybe_consume(i) {
+        while let Some((i2, _t, td @ (Plus | Minus | Bitnot | Not))) = self.maybe_consume(i) {
             i = i2;
             unaries.push(td);
         }
@@ -251,11 +251,13 @@ impl AstGen {
         // Now apply the unaries to the inner expr in last-first order (last applied first to arg)
         for u in unaries.into_iter().rev() {
             let zero = NumberExpr::Literal(NumberChunk::new(0));
-            if u == &Plus {
-                expr = NumberExpr::Add(Box::new(zero), Box::new(expr)); // useless but fun
-            } else if u == &Minus {
-                expr = NumberExpr::Sub(Box::new(zero), Box::new(expr)); // not useless
-            }
+            expr = match u {
+                Plus => NumberExpr::Add(Box::new(zero), Box::new(expr)),
+                Minus => NumberExpr::Sub(Box::new(zero), Box::new(expr)),
+                Bitnot => NumberExpr::BitwiseNot(Box::new(expr)),
+                Not => NumberExpr::LogicalNot(Box::new(expr)),
+                _ => expr,
+            };
         }
         Ok((i, expr))
     }

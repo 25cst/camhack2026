@@ -23,6 +23,8 @@ pub enum NumberExpr {
     BitwiseAnd(Box<NumberExpr>, Box<NumberExpr>),
     BitwiseOr(Box<NumberExpr>, Box<NumberExpr>),
     BitwiseXor(Box<NumberExpr>, Box<NumberExpr>),
+    BitwiseNot(Box<NumberExpr>),
+    LogicalNot(Box<NumberExpr>),
     Eq(Box<NumberExpr>, Box<NumberExpr>),
     Neq(Box<NumberExpr>, Box<NumberExpr>),
     Gt(Box<NumberExpr>, Box<NumberExpr>),
