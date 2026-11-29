@@ -4,8 +4,10 @@ use std::{
     cell::{Cell, RefCell},
     collections::BTreeSet,
     fmt::Debug,
+    pin::Pin,
     rc::Rc,
     sync::Arc,
+    task::{Context, Poll},
     time::Duration,
 };
 
@@ -115,10 +117,33 @@ pub fn statement_lines(source: String) -> Result<Vec<u32>, ParseError> {
     Ok(lines.into_iter().collect())
 }
 
+thread_local! {
+    /// The node of the session being polled, so output can say who printed it.
+    static CURRENT_NODE: RefCell<Option<Rc<str>>> = const { RefCell::new(None) };
+}
+
+/// Polls `fut` with `node` as `CURRENT_NODE`. Everything a program prints
+/// happens inside its `execute()`, so this covers all of its output.
+struct AsNode<F> {
+    node: Rc<str>,
+    fut: Pin<Box<F>>,
+}
+
+impl<F: Future> Future for AsNode<F> {
+    type Output = F::Output;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<F::Output> {
+        let outer = CURRENT_NODE.with(|n| n.replace(Some(self.node.clone())));
+        let result = self.fut.as_mut().poll(cx);
+        CURRENT_NODE.with(|n| *n.borrow_mut() = outer);
+        result
+    }
+}
+
 /// Where every running session's `print` and `debug` lines go, as
-/// `(stream: "print" | "debug", line: string)`; `null` drops them. One sink for
-/// all of them, since sessions run side by side and the executor's output
-/// doesn't say which one printed.
+/// `(stream: "print" | "debug", line: string, node: string | null)`; `null`
+/// drops them. One sink for all of them, since sessions run side by side;
+/// `node` is the name of the session that printed the line.
 #[wasm_bindgen]
 pub fn set_output(on_output: Option<js_sys::Function>) {
     platform::set_output(on_output.map(|on_output| -> Box<dyn Fn(Stream, &str)> {
@@ -127,7 +152,8 @@ pub fn set_output(on_output: Option<js_sys::Function>) {
                 Stream::Print => "print",
                 Stream::Debug => "debug",
             };
-            let _ = on_output.call2(&JsValue::NULL, &stream.into(), &line.into());
+            let node = CURRENT_NODE.with(|n| n.borrow().as_deref().map_or(JsValue::NULL, JsValue::from_str));
+            let _ = on_output.call3(&JsValue::NULL, &stream.into(), &line.into(), &node);
         })
     }));
 }
@@ -154,6 +180,8 @@ struct Inner {
     /// The paused line last reported to JS.
     reported: Cell<Option<u64>>,
     finished: Cell<bool>,
+    /// Its file name, which tags its output.
+    node: Rc<str>,
     /// `(line: number | null)`: paused on a 1-based line, or running again.
     on_pause: js_sys::Function,
 }
@@ -222,6 +250,7 @@ impl Session {
                 reported: Cell::new(None),
                 finished: Cell::new(false),
                 on_pause,
+                node: node.into(),
             }),
         })
     }
@@ -293,7 +322,7 @@ impl Session {
 
             platform::spawn(inner.clone().watch());
 
-            let result = instance.execute().await;
+            let result = AsNode { node: inner.node.clone(), fut: Box::pin(instance.execute()) }.await;
             inner.finished.set(true);
             // Requests can still be in flight when execute() returns (after an error,
             // or with no on_message), and they panic if the receiver in `instance` is

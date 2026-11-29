@@ -1,5 +1,0 @@
-# SUM = a XOR b. print it, and show it on the diagram:
-# send "http://diagram/wire/sum/" .. reg
-on_message {
-
-}

@@ -1,0 +1,11 @@
+# Each value v pings the echo server, which answers after v * 10 ms, so
+# the answers come back smallest first. The answer is v + 1000, which
+# can't be mistaken for an input.
+on_message {
+    reg = recv
+    if reg >= 1000 {
+        print reg - 1000
+    } else {
+        send "https://" .. reg * 10 .. ".echo-server.siri.ws/" .. reg + 1000
+    }
+}

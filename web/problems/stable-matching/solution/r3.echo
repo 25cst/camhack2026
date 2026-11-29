@@ -1,0 +1,61 @@
+# Receiver 3. Hold on to the best proposer so far, and reject everyone
+# else. Proposer-proposing Gale–Shapley gives the same matching whatever
+# order the proposals arrive in.
+#
+# The hard part is knowing when it's over. A receiver that's been
+# proposed to stays engaged for good, so each receiver announces its
+# first engagement to all the others. Once all n are engaged, every
+# proposer is held by someone, so nobody has a proposal or rejection in
+# flight, and the matching is final.
+#
+# messages:  my preferences, best first (the input, 1..n)
+#            0x1000 + P * 0x100 + 4^(P-1)   a proposal from P
+#            0x2000                         a receiver (maybe me) got engaged
+#
+# reg (bits):  0-7   RANKS    proposer P's rank is (RANKS / 4^(P-1)) & 3
+#              8-11  N        how many proposers there are
+#              12-15 FIANCE   0 for nobody yet
+#              16-19 ENGAGED  receivers known to be engaged
+#              20-27 FPOS     4^(FIANCE-1)
+#              32-   the message being handled
+
+on_message {
+    reg = recv * 0x100000000 + reg
+    if reg / 0x100000000 < 0x10 {
+        # the next proposer on my list has rank N
+        reg = reg + 0x100 + (reg / 0x100 & 0xF) * ((reg / 0x100000000 == 1)
+            + (reg / 0x100000000 == 2) * 4 + (reg / 0x100000000 == 3) * 16 + (reg / 0x100000000 == 4) * 64)
+    } else if reg / 0x100000000 < 0x2000 {
+        invoke propose
+    } else {
+        reg = reg + 0x10000
+        if (reg / 0x10000 & 0xF) == (reg / 0x100 & 0xF) {
+            print reg / 0x1000 & 0xF
+            send "node://p" .. (reg / 0x1000 & 0xF) .. "/" .. 0x10 + 3
+        }
+    }
+    reg = reg & 0xFFFFFFFF
+}
+
+propose {
+    if (reg / 0x1000 & 0xF) == 0 {
+        # my first proposal: I'm engaged from now on
+        reg = reg + (reg / 0x100000000 / 0x100 & 0xF) * 0x1000 + (reg / 0x100000000 & 0xFF) * 0x100000
+        send "node://r1/" .. 0x2000
+        if (reg / 0x100 & 0xF) > 1 {
+            send "node://r2/" .. 0x2000
+        }
+        if (reg / 0x100 & 0xF) > 2 {
+            send "node://r3/" .. 0x2000
+        }
+        if (reg / 0x100 & 0xF) > 3 {
+            send "node://r4/" .. 0x2000
+        }
+    } else if (reg / (reg / 0x100000000 & 0xFF) & 3) < (reg / (reg / 0x100000 & 0xFF) & 3) {
+        # better than my fiance: swap
+        send "node://p" .. (reg / 0x1000 & 0xF) .. "/0"
+        reg = reg - (reg & 0xFF0F000) + (reg / 0x100000000 / 0x100 & 0xF) * 0x1000 + (reg / 0x100000000 & 0xFF) * 0x100000
+    } else {
+        send "node://p" .. (reg / 0x100000000 / 0x100 & 0xF) .. "/0"
+    }
+}

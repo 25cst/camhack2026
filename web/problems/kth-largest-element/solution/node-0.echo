@@ -1,0 +1,22 @@
+# Sleep sort, backwards: v sleeps (50 - v) * 10 ms, so the largest comes
+# back first, and the k-th to come back is the answer.
+#
+# reg (bits):  0-7 K   8-15 BACK   32- the message, + 100 so it's never negative
+#   inputs come in as v + 100 (50..150), answers as v + 1100 (1050..1150)
+on_message {
+    if reg == 0 {
+        # the first message is k
+        reg = recv
+    } else {
+        reg = (recv + 100) * 0x100000000 + reg
+        if reg / 0x100000000 < 1000 {
+            send "https://" .. (150 - reg / 0x100000000) * 10 .. ".echo-server.siri.ws/" .. reg / 0x100000000 + 900
+        } else {
+            reg = reg + 0x100
+            if (reg / 0x100 & 0xFF) == (reg & 0xFF) {
+                print reg / 0x100000000 - 1100
+            }
+        }
+        reg = reg & 0xFFFFFFFF
+    }
+}

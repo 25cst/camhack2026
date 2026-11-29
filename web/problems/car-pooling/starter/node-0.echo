@@ -1,0 +1,5 @@
+# The first message is capacity, then numPassengers, from, to for each trip.
+# Print true if every trip fits, false otherwise.
+on_message {
+
+}

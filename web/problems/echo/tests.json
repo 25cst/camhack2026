@@ -1,8 +1,0 @@
-{
-  "params": ["messages"],
-  "cases": [
-    { "inputs": { "messages": "[1,2,3]" }, "expected": ["1", "2", "3"] },
-    { "inputs": { "messages": "[42]" }, "expected": ["42"] },
-    { "inputs": { "messages": "[]" }, "expected": [] }
-  ]
-}

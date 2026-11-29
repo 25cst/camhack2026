@@ -281,3 +281,23 @@
     font-size: 16px;
   }
 }
+
+/* ```mermaid blocks (components/MermaidDiagram.tsx) */
+.mermaid-diagram {
+  margin: 0 0 1em;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--color-layer-2);
+  overflow-x: auto;
+  text-align: center;
+
+  & svg {
+    display: inline-block;
+    max-width: 100%;
+    height: auto;
+  }
+}
+.mermaid-loading {
+  color: var(--color-label-3);
+  font-size: 13px;
+}

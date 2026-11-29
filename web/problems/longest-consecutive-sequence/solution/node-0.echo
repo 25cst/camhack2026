@@ -1,0 +1,30 @@
+# Sleep sort the numbers, then it's one pass over a sorted list: a number
+# one more than the last extends the run, the same number again changes
+# nothing, and anything else starts a new run.
+#
+# reg (bits):  0-7 INPUTS   8-15 BACK   16-23 LAST + 1 (0: none yet)
+#              24-31 RUN    32-39 BEST  48- the message
+on_message {
+    reg = recv * 0x1000000000000 + reg
+    if reg / 0x1000000000000 < 1000 {
+        # an input: sleep on it, and count it
+        send "https://" .. reg / 0x1000000000000 * 10 .. ".echo-server.siri.ws/" .. reg / 0x1000000000000 + 1000
+        reg = (reg & 0xFFFFFFFFFFFF) + 1
+    } else {
+        reg = reg - 1000 * 0x1000000000000
+        if (reg / 0x10000 & 0xFF) == reg / 0x1000000000000 {
+            # one more than the last: the run goes on
+            reg = reg + 0x1000000
+        } else if (reg / 0x10000 & 0xFF) != reg / 0x1000000000000 + 1 {
+            # a gap: a new run of 1
+            reg = reg - (reg & 0xFF000000) + 0x1000000
+        }
+        # BEST = max(BEST, RUN), LAST = v, BACK + 1
+        reg = (reg & 0xFFFFFFFFFFFF) - (reg & 0xFF0000) + (reg / 0x1000000000000 + 1) * 0x10000 + 0x100
+            + ((reg / 0x1000000 & 0xFF) > (reg / 0x100000000 & 0xFF))
+            * ((reg / 0x1000000 & 0xFF) - (reg / 0x100000000 & 0xFF)) * 0x100000000
+        if (reg / 0x100 & 0xFF) == (reg & 0xFF) {
+            print reg / 0x100000000 & 0xFF
+        }
+    }
+}

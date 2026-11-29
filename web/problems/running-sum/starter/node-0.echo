@@ -1,7 +1,0 @@
-on_start {
-    reg = 0
-}
-
-on_message {
-
-}

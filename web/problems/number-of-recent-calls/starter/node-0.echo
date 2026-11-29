@@ -1,0 +1,4 @@
+# For each call time t, print how many calls are in [t - 20, t].
+on_message {
+
+}

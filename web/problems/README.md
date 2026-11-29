@@ -1,7 +1,7 @@
 # Problems
 
 Every folder here is one problem. The folder name is the URL slug
-(`problems/echo/` → `/problems/echo`). Edit the files and the dev server
+(`problems/sleep-sort/` → `/problems/sleep-sort`). Edit the files and the dev server
 hot-reloads.
 
 ```
@@ -11,6 +11,7 @@ problems/<slug>/
   tests.json       optional: sample test cases shown in the "Testcase" tab
   starter/         optional: initial code, one editor tab per file
     node-0.echo
+  solution/        optional: a solution, one file per starter file (not shown)
   check.ts         optional: passes outputs other than `expected` (also check.js)
   diagram.ts       optional: draws the files as a diagram (also diagram.js)
 ```
@@ -23,9 +24,9 @@ frontmatter block. Only flat `key: value` lines are supported.
 ```markdown
 ---
 id: 1
-title: Echo
+title: Sleep Sort
 difficulty: Easy          # Easy | Medium | Hard
-tags: Messages, Basics    # comma separated
+tags: Ping, Sorting       # comma separated
 timeLimit: 2000           # per test case, in ms (optional, default 2000)
 ---
 
@@ -39,6 +40,12 @@ Follow the LeetCode conventions so it renders the same way:
   the lines after `Output:`.
 - `**Constraints:**` then a bullet list.
 - Inline code with backticks.
+- A ```mermaid code block is drawn as a [Mermaid](https://mermaid.js.org)
+  diagram, here and in editorial.md. The editorials use them for message
+  sequences, graphs and register layouts.
+
+The ids order the problem list, so keep them sorted by difficulty: Easy
+first, then Medium, then Hard.
 
 ## tests.json
 
@@ -52,22 +59,36 @@ Follow the LeetCode conventions so it renders the same way:
 ```
 
 `params` are the labelled input boxes in the Testcase tab (`messages =`).
-`messages` is a JSON array of integers, put on each node's message queue
-before its `on_start` runs. A program's output is what it `print`s, one line
-per `print`, and is compared to `expected`, the lines it should print
-(trailing spaces and blank lines at either end don't matter). A problem
+Each is a JSON array of integers, put on a node's message queue before its
+`on_start` runs. A param named after a file (`a` for `a.echo`) goes to that
+node, and `messages` goes to the first file. Any other node starts with an
+empty queue. Multi-node problems give every node its own param, with `"[]"`
+for nodes that get nothing, so the Testcase tab shows all of them.
+
+A program's output is what it `print`s, one line per `print`, and is compared
+to `expected`, the lines it should print (trailing spaces and blank lines at
+either end don't matter). With more than one file, every line starts with the
+name of the node that printed it, `[a] 7`. Each node's lines must come in
+order, but lines from different nodes may interleave any way, since the nodes
+run side by side:
+
+```json
+{ "inputs": { "a": "[3]", "b": "[4]" }, "expected": ["[a] 7", "[b] 7"] }
+``` A problem
 with a `check.ts` also passes any output its check accepts (see below).
 Output goes through `print` rather than `send` because replies to `send` can
 arrive in any order. The problem's own cases always come first in the
 Testcase tab and can't be removed; players can add their own after them.
 
-> `print` isn't in the runtime yet, so the editorial solutions don't parse and
-> every case fails until it is.
+Aim for at least 20 cases per problem, generated from a reference solution,
+with the edge cases first.
+
+`links` (optional) documents which nodes may send to which, e.g. a ring. It
+isn't enforced yet.
 
 ## check.ts
 
-For problems with more than one right answer, e.g. lines from several nodes
-that can come in any order. A problem case passes if its output is
+For problems with more than one right answer. A problem case passes if its output is
 `expected`, or else if the default export returns true. It gets the printed
 lines (trimmed like `expected`; no output is `[]`) and the case's inputs, as
 the strings in tests.json. Throwing fails the case and shows the error.
@@ -86,12 +107,18 @@ const check: Check = (output, { messages }) => {
 export default check
 ```
 
+## solution/
+
+A reference solution, one file per node, that passes every case. The site
+doesn't load it; the editorial shows the same code. Keep the two in step.
+
 ## starter/
 
 Every file in `starter/` becomes a tab in the code editor, in alphabetical
-order. Each file is its own node: for every test case each node runs in
-file-name order with the case's messages, and the output is everything they
-printed. Diagnostics name the file they belong to. With no `starter/` folder
+order. Each file is its own node: for every test case they all run side by
+side, each with its own input (see tests.json), and can message each other
+with `send "node://NAME/VALUE"`, which gets no reply. The output is
+everything they printed. Diagnostics name the file they belong to. With no `starter/` folder
 the editor gets one empty `node-0.echo`.
 
 Players can add, delete, rename and reorder files, but not change their
@@ -114,8 +141,8 @@ Requests to `http://diagram/...` never leave the browser, whatever the network
 settings: the runner answers them with the script's `onRequest`, and its
 return value is the reply the node receives (as a message, like every `send`
 reply). The script is TypeScript (or JS) running in the page and the runner;
-types and helpers come from `src/diagram/api.ts`. See `half-adder/` for a
-complete example.
+types and helpers come from `src/diagram/api.ts`. For a complete example,
+see the old Half Adder problem: `git show 6796b13:web/problems/half-adder/diagram.ts`.
 
 ```ts
 import { findWire, parseSignal, setWire, type DiagramScript } from '../../src/diagram/api'

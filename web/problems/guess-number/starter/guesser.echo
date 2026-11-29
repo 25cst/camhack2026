@@ -1,0 +1,6 @@
+# You receive n. Find the pick by asking picker about numbers:
+# send "node://picker/" .. reg
+# Print the pick once you know it.
+on_message {
+
+}

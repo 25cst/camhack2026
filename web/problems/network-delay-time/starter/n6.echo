@@ -1,0 +1,5 @@
+# Node 6. You receive 1 if you are the source (else 0), then your edges
+# as to, weight pairs, then 0. Print your distance from the source, or -1.
+on_message {
+
+}

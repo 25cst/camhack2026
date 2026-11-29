@@ -25,7 +25,7 @@ on_message {
 ```
 
 Each time a number arrives, `recv` takes it off the queue and `print` writes it
-out on its own line. That's a complete solution to [Echo](/problems/echo).
+out on its own line.
 
 Your **output** is every line you print, in order, and it's what the test
 cases check.
@@ -73,9 +73,25 @@ too.
 
 Requests travel over the network, so **replies can arrive in any order**: send
 `1` then `2` and you may hear back `2` first. That's why your answer is
-printed rather than sent. Use `send` to talk to other servers (some problems
-give you one to use as extra memory) and keep track of what you're still
-waiting for.
+printed rather than sent.
+
+### The echo server
+
+One server is there for every problem to use:
+
+```
+send "https://" .. 250 .. ".echo-server.siri.ws/" .. 7
+```
+
+`https://<ms>.echo-server.siri.ws/<value>` answers with `<value>` after
+`<ms>` milliseconds. A request that's still waiting is memory you don't have
+to keep: the server holds the value and hands it back later. The delay is a
+timer, so you can schedule things too. Send every number with a delay
+proportional to itself, and the answers come back sorted. That's
+[Sleep Sort](/problems/sleep-sort).
+
+Answers come back a few milliseconds late, so give values that must stay in
+order at least 10 ms between them.
 
 ## Making decisions
 
@@ -97,9 +113,17 @@ on_message {
 
 | Kind        | Operators                      |
 | ----------- | ------------------------------ |
-| Arithmetic  | `+` `-` `*` `/`                |
+| Arithmetic  | `+` `-` `*` `/` `%`            |
+| Bitwise     | `&` `^` `\|` `~` `<<` `>>` `>>>` |
 | Comparison  | `==` `!=` `<` `>` `<=` `>=`    |
+| Logic       | `!`                            |
 | Strings     | `..`                           |
+
+Numbers can be written in hex (`0xFF`) or binary (`0b101`). `* / % << >>`
+bind tightest, then `+ -`, then `& ^ |`, then comparisons, so
+`reg & 0xFF - 1` is `reg & 0xFE`: put brackets round anything you mask.
+Packing several small numbers into the register, each in its own range of
+bits, is how most problems fit their state in one number.
 
 ## Procedures
 
@@ -120,8 +144,24 @@ on_message {
 ## Files are nodes
 
 Some problems need more than one program. Each **file** in the editor is a
-separate node, with its own register and its own queue, and nodes talk to each
-other by sending messages. Use the tabs above the editor to manage them:
+separate node, with its own register and its own queue, and they all run at
+the same time. Each node gets its own input, named after its file in the
+Testcase tab. Nodes talk to each other by sending to `node://`:
+
+```
+send "node://b/" .. reg
+```
+
+This puts `reg` on the queue of `b.echo`. A message to a node gets **no
+reply**, so if the other node needs to know who sent it, put that in the
+number itself.
+
+With more than one file, each line of output starts with the node that
+printed it: `[a] 7`. Each node's lines have to be in the right order, but
+lines from different nodes can come in any order. Try
+[Handshake](/problems/handshake).
+
+Use the tabs above the editor to manage the files:
 
 - **+** adds a file; double-click a tab to rename it.
 - Drag tabs to reorder them; **×** deletes one.
@@ -156,6 +196,6 @@ Your code and test cases are saved in your browser as you type.
 
 ## Where next
 
-Start with [Echo](/problems/echo), then work through the
-[problem list](/problems). When you get stuck, each problem's **Editorial** tab
+Start with [Sleep Sort](/problems/sleep-sort), then work through the
+[problem list](/problems), which goes from easy to hard. When you get stuck, each problem's **Editorial** tab
 explains one way to solve it.

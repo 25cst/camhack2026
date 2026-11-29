@@ -53,6 +53,8 @@ let logLines = 0
 let nextNetworkId = 1
 /** Where node:// messages go, while the engine serves them (see RunContext.serveNodes). */
 let deliverToNode: ((name: string, value: bigint) => string | null) | null = null
+/** node:// deliveries jitter on the fake network; the real one has its own. */
+let fakeJitter = true
 
 /** The paused node the page shows, if any. */
 const shownPause = () => [...pausedAt].at(-1) ?? null
@@ -102,7 +104,7 @@ const diagramServer: LocalServer = (request, url) =>
 /**
  * node://<name>/<value> puts `value` on node `name`'s queue (`name` is its file
  * name, with or without the extension) and replies "empty", so the sender gets
- * no message back. Delivery takes a few ms of random jitter.
+ * no message back. On the fake network, delivery takes a few ms of random jitter.
  */
 const nodeServer: LocalServer = async (request, url) => {
   if (url.protocol !== 'node:') return null
@@ -111,7 +113,7 @@ const nodeServer: LocalServer = async (request, url) => {
   if (!/^-?\d+$/.test(payload)) return textResponse(`Not a 64-bit integer: ${payload}`, 400)
   const value = BigInt.asIntN(64, BigInt(payload))
   // Before delivering, so the sender stays busy (not idle) while it's in flight.
-  await jitter()
+  if (fakeJitter) await jitter()
   if (!deliverToNode) return textResponse('This engine has no nodes to message.', 404)
   const to = deliverToNode(name, value)
   if (to === null) return textResponse(`No node named ${name}`, 404)
@@ -152,6 +154,7 @@ async function run(request: RunRequest) {
   const loadCheck = checkLoader(request.problem)
   const check = loadCheck ? await loadCheck() : null
   await engine.init?.()
+  fakeJitter = request.network.mode === 'fake'
   instrumentFetch(createRouter(request.network, [diagramServer, nodeServer], scope.fetch.bind(scope)))
 
   const compiled = await engine.compile(request.files)

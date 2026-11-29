@@ -1,4 +1,0 @@
-# Print every message.
-on_message {
-
-}

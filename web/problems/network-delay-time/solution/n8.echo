@@ -1,0 +1,73 @@
+# Node 8. Dijkstra, with the network as the priority queue: news of a
+# path goes down an edge of weight w by sleeping w * 10 ms on the echo
+# server, so it reaches each node roughly in order of distance. Jitter can
+# still let a longer path in first, so a shorter one that turns up later
+# replaces it. At 1000 ms every path has long since arrived, and a
+# watchdog says it's time to print.
+#
+# messages:  1 if I'm the source, then my edges as to, weight, then 0
+#            D                        someone reached me at distance D
+#            0x1000 + TO * 0x100 + D  a path to TO, back from sleeping
+#            0x2000                   the watchdog: print
+#
+# reg (bits):  0-31  EDGES    edge j: to in bits 8j..8j+3, weight above it
+#              32-34 COUNT    edges read so far
+#              35    HALF     the next input is a weight
+#              36    STARTED  37 RUNNING (input done)   38 SOURCE
+#              40-47 BEST     0xFF until something reaches me
+#              48-   the message, or relax's edge index J
+on_message {
+    reg = (recv << 48) + reg
+    if (reg & 0x2000000000) == 0 {
+        invoke input
+    } else if (reg >> 48) == 0x2000 {
+        if (reg >> 40 & 0xFF) == 0xFF {
+            print -1
+        } else {
+            print reg >> 40 & 0xFF
+        }
+    } else if (reg >> 48) >= 0x1000 {
+        send "node://n" .. (reg >> 56 & 0xF) .. "/" .. (reg >> 48 & 0xFF)
+    } else if (reg >> 48) < (reg >> 40 & 0xFF) {
+        # a shorter way here: BEST = D, and pass it on
+        reg = (reg & 0xFFFFFFFFFFFF) - (reg & 0xFF0000000000) + (reg >> 48 << 40)
+        invoke relax
+    }
+    reg = reg & 0xFFFFFFFFFFFF
+}
+
+input {
+    if (reg & 0x1000000000) == 0 {
+        # STARTED, and SOURCE if the first input is 1
+        reg = reg + 0x1000000000 + (reg >> 48) * 0x4000000000
+    } else if reg & 0x800000000 {
+        # a weight: it finishes edge COUNT
+        reg = reg + ((reg >> 48) << ((reg >> 32 & 7) * 8 + 4)) - 0x800000000 + 0x100000000
+    } else if (reg >> 48) == 0 {
+        # the end: RUNNING, BEST = none, and start the watchdog
+        reg = reg + 0x2000000000 + 0xFF0000000000
+        send "https://1000.echo-server.siri.ws/" .. 0x2000
+        if reg & 0x4000000000 {
+            reg = reg - 0xFF0000000000
+            invoke relax
+        }
+    } else {
+        # a target: it starts edge COUNT
+        reg = reg + ((reg >> 48) << ((reg >> 32 & 7) * 8)) + 0x800000000
+    }
+}
+
+# Send BEST + w down every edge, each sleeping w * 10 ms.
+relax {
+    reg = reg & 0xFFFFFFFFFFFF
+    invoke relax_edge
+}
+
+relax_edge {
+    if (reg >> 48) < (reg >> 32 & 7) {
+        send "https://" .. (reg >> ((reg >> 48) * 8 + 4) & 0xF) * 10 .. ".echo-server.siri.ws/"
+            .. 0x1000 + (reg >> ((reg >> 48) * 8) & 0xF) * 0x100 + (reg >> 40 & 0xFF) + (reg >> ((reg >> 48) * 8 + 4) & 0xF)
+        reg = reg + 0x1000000000000
+        invoke relax_edge
+    }
+}

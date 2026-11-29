@@ -1,0 +1,71 @@
+# Course 2 finishes time[2] months after the last of its prerequisites
+# does. It only knows its own prerequisites, so it asks each one "tell me
+# when you finish". The request can arrive after the prerequisite has
+# finished, in which case it answers straight away.
+#
+# messages:  time, then my prerequisites, then 0 (the input)
+#            M                                 a prerequisite finished at M
+#            0x2000 + COURSE * 0x100 + 2^(COURSE-1)  COURSE needs me
+#
+# reg (bits):  0-11  TIME
+#              12-15 NEEDS    how many prerequisites I have
+#              16-19 DONE     how many of them have finished
+#              20-27 AFTER    bit j-1 set if course j needs me
+#              28-29 READ     0 time next, 1 prerequisites, 2 input done
+#              30    FINISHED
+#              32-45 MONTH    latest prerequisite finish, then my own
+#              48-   the message being handled, then fan's cursor:
+#                    J (48-51) and B = 2^J (52-60)
+
+on_message {
+    if (reg / 0x10000000 & 3) == 0 {
+        reg = recv + 0x10000000
+    } else {
+        reg = recv * 0x1000000000000 + reg
+        if (reg / 0x10000000 & 3) == 1 {
+            if reg / 0x1000000000000 == 0 {
+                reg = reg + 0x10000000
+                invoke check
+            } else {
+                reg = reg + 0x1000
+                send "node://c" .. reg / 0x1000000000000 .. "/" .. 0x2000 + 2 * 0x100 + 2
+            }
+        } else if reg / 0x1000000000000 >= 0x2000 {
+            reg = reg | (reg / 0x1000000000000 & 0xFF) * 0x100000
+            if reg & 0x40000000 {
+                send "node://c" .. (reg / 0x1000000000000 & 0xF00) / 0x100
+                    .. "/" .. (reg / 0x100000000 & 0x3FFF)
+            }
+        } else {
+            # MONTH = max(MONTH, M), DONE + 1
+            reg = reg + 0x10000 + (reg / 0x1000000000000 > (reg / 0x100000000 & 0x3FFF))
+                * (reg / 0x1000000000000 - (reg / 0x100000000 & 0x3FFF)) * 0x100000000
+            invoke check
+        }
+        reg = reg & 0xFFFFFFFFFFFF
+    }
+}
+
+check {
+    if (reg / 0x1000 & 0xF) == (reg / 0x10000 & 0xF) {
+        reg = (reg & 0xFFFFFFFFFFFF) + (reg & 0xFFF) * 0x100000000 + 0x40000000
+        print reg / 0x100000000 & 0x3FFF
+        invoke fan
+    }
+}
+
+# Tell every course that needs me when I finished.
+fan {
+    reg = (reg & 0xFFFFFFFFFFFF) + 0x10000000000000
+    invoke fan_step
+}
+
+fan_step {
+    if reg / 0x100000 & reg / 0x10000000000000 {
+        send "node://c" .. (reg / 0x1000000000000 & 0xF) + 1 .. "/" .. (reg / 0x100000000 & 0x3FFF)
+    }
+    if reg / 0x10000000000000 < 0x80 {
+        reg = reg + reg / 0x10000000000000 * 0x10000000000000 + 0x1000000000000
+        invoke fan_step
+    }
+}

@@ -48,8 +48,8 @@ export interface RuntimeModule {
   check(source: string): void
   /** 1-based lines where a statement starts, ascending. Throws a ParseError. */
   statement_lines(source: string): Uint32Array
-  /** Where every session's printed lines go; null drops them. */
-  set_output(onOutput: ((stream: 'print' | 'debug', text: string) => void) | null): void
+  /** Where every session's printed lines go, with the node that printed them; null drops them. */
+  set_output(onOutput: ((stream: 'print' | 'debug', text: string, node: string | null) => void) | null): void
   /** Parses `source`, node `node`'s program (its requests carry an x-node header); throws a ParseError. */
   Session: new (
     source: string,

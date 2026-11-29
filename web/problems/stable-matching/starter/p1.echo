@@ -1,0 +1,5 @@
+# Proposer 1. You receive your ranking of the receivers, best first.
+# Print the receiver you end up with.
+on_message {
+
+}

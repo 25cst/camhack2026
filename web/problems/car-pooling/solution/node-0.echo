@@ -1,0 +1,55 @@
+# The network is the event queue. Every pickup and dropoff sleeps until
+# the car reaches its location, so they come back in the order the car
+# meets them, and the register is just the car.
+#
+# One kilometre is 20 ms. A dropoff at x comes back at 20x ms, a pickup at
+# 20x + 10 ms, so at the same spot people get off before others get on.
+#
+# messages:  capacity, then numPassengers, from, to for each trip
+#            1000 + num   pickup         2000 + num   dropoff
+#
+# reg (bits):  0-9 CAPACITY   10-15 INPUTS   16-22 NUM   23-28 EVENTS
+#              29 DONE        32-43 LOAD     48- the message
+on_message {
+    if reg == 0 {
+        reg = recv
+    } else {
+        reg = recv * 0x1000000000000 + reg
+        if reg / 0x1000000000000 >= 1000 {
+            invoke event
+        } else {
+            invoke input
+        }
+        reg = reg & 0xFFFFFFFFFFFF
+    }
+}
+
+input {
+    if (reg / 0x400 & 0x3F) % 3 == 0 {
+        # numPassengers: keep it for the pickup and the dropoff
+        reg = reg - (reg & 0x7F0000) + reg / 0x1000000000000 * 0x10000
+    } else if (reg / 0x400 & 0x3F) % 3 == 1 {
+        send "https://" .. reg / 0x1000000000000 * 20 + 10 .. ".echo-server.siri.ws/" .. 1000 + (reg / 0x10000 & 0x7F)
+    } else {
+        send "https://" .. reg / 0x1000000000000 * 20 .. ".echo-server.siri.ws/" .. 2000 + (reg / 0x10000 & 0x7F)
+    }
+    reg = reg + 0x400
+}
+
+event {
+    if reg / 0x1000000000000 < 2000 {
+        reg = reg + (reg / 0x1000000000000 - 1000) * 0x100000000
+    } else {
+        reg = reg - (reg / 0x1000000000000 - 2000) * 0x100000000
+    }
+    reg = reg + 0x800000
+    if (reg & 0x20000000) == 0 {
+        if (reg / 0x100000000 & 0xFFF) > (reg & 0x3FF) {
+            print "false"
+            reg = reg | 0x20000000
+        } else if (reg / 0x800000 & 0x3F) == (reg / 0x400 & 0x3F) / 3 * 2 {
+            # every event is back, and the car was never over capacity
+            print "true"
+        }
+    }
+}

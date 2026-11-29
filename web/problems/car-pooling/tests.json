@@ -1,0 +1,27 @@
+{
+  "params": ["messages"],
+  "cases": [
+    {"inputs":{"messages":"[4,2,1,5,3,3,7]"},"expected":["false"]},
+    {"inputs":{"messages":"[5,2,1,5,3,3,7]"},"expected":["true"]},
+    {"inputs":{"messages":"[3,2,1,5,3,5,7]"},"expected":["true"]},
+    {"inputs":{"messages":"[1,1,0,50]"},"expected":["true"]},
+    {"inputs":{"messages":"[1,2,0,50]"},"expected":["false"]},
+    {"inputs":{"messages":"[5,2,1,3,3,3,5,3,5,7]"},"expected":["true"]},
+    {"inputs":{"messages":"[10,5,0,10,5,10,20,5,9,11]"},"expected":["true"]},
+    {"inputs":{"messages":"[6,3,2,7,3,7,9,8,3,9]"},"expected":["false"]},
+    {"inputs":{"messages":"[11,3,2,7,3,7,9,8,3,9]"},"expected":["true"]},
+    {"inputs":{"messages":"[100,100,0,1,100,1,2,100,2,3]"},"expected":["true"]},
+    {"inputs":{"messages":"[8,8,46,49]"},"expected":["true"]},
+    {"inputs":{"messages":"[57,6,47,49,22,25,32,19,38,48,7,24,34,27,1,20,8,33,48,6,8,20,24,45,50,24,19,23,2,2,3]"},"expected":["true"]},
+    {"inputs":{"messages":"[20,6,27,28,22,1,18]"},"expected":["false"]},
+    {"inputs":{"messages":"[49,2,39,48,1,7,20,20,0,8,29,2,3,6,23,24,27,46,49,13,26,35,18,21,22,15,8,16,7,6,14,6,24,34]"},"expected":["true"]},
+    {"inputs":{"messages":"[6,2,42,49,8,49,50]"},"expected":["false"]},
+    {"inputs":{"messages":"[58,1,6,22,17,46,50,13,41,43,29,7,25,3,36,50,9,18,38,23,48,50,22,37,42,29,15,18,5,27,37]"},"expected":["false"]},
+    {"inputs":{"messages":"[18,4,33,45,18,16,25,19,4,13,12,28,31]"},"expected":["false"]},
+    {"inputs":{"messages":"[30,29,31,35,21,7,17,11,49,50,3,41,43]"},"expected":["true"]},
+    {"inputs":{"messages":"[25,27,20,35,25,3,5,19,5,19]"},"expected":["false"]},
+    {"inputs":{"messages":"[51,30,9,13,21,39,49,15,18,19,8,36,47,22,1,15,12,42,46]"},"expected":["false"]},
+    {"inputs":{"messages":"[81,22,44,49,15,18,32,4,0,14,19,38,47,16,33,41,28,17,33,24,38,42,23,39,49,8,21,26,6,45,50]"},"expected":["false"]},
+    {"inputs":{"messages":"[103,20,1,18,26,18,20,29,14,29,23,17,27,1,13,20,14,4,10,22,12,29,24,40,42,30,25,32]"},"expected":["false"]}
+  ]
+}

@@ -19,8 +19,23 @@ const lines = (output: string) => {
   return text === '' ? [] : text.split('\n')
 }
 
+/** `[a] 7` → `a`, the node that printed it; untagged lines (one file) → ''. */
+const nodeOf = (line: string) => /^\[([^\]]*)\]/.exec(line)?.[1] ?? ''
+
+/**
+ * Each node's lines in the order it printed them, nodes in name order. Nodes
+ * run side by side, so how their lines interleave doesn't matter.
+ */
+const byNode = (lines: string[]) =>
+  lines
+    .map((line) => [nodeOf(line), line] as const)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, line]) => line)
+    .join('\n')
+
 /** The program's printed output against the expected lines. */
-export const sameOutput = (output: string, expected: string[]) => normalise(output) === normalise(expected.join('\n'))
+export const sameOutput = (output: string, expected: string[]) =>
+  byNode(lines(output)) === byNode(lines(expected.join('\n')))
 
 /**
  * Passes if the output is the expected lines, or else if the problem's check

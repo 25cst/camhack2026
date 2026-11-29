@@ -1,0 +1,19 @@
+# The network is the sliding window. One time unit is 20 ms. Each call t
+# is replayed at time t (1001), and expires 20 units and a half later
+# (1002), just after a call at t + 20 has counted it. The register only
+# counts the calls in the window.
+#
+# reg (bits):  0-7 IN_WINDOW   8- the message
+on_message {
+    reg = recv * 0x100 + reg
+    if reg / 0x100 == 1001 {
+        reg = (reg & 0xFF) + 1
+        print reg
+    } else if reg / 0x100 == 1002 {
+        reg = (reg & 0xFF) - 1
+    } else {
+        send "https://" .. reg / 0x100 * 20 .. ".echo-server.siri.ws/1001"
+        send "https://" .. reg / 0x100 * 20 + 410 .. ".echo-server.siri.ws/1002"
+        reg = reg & 0xFF
+    }
+}

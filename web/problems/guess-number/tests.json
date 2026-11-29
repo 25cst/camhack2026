@@ -1,0 +1,28 @@
+{
+  "params": ["guesser","picker"],
+  "links": {"guesser":["picker"],"picker":["guesser"]},
+  "cases": [
+    {"inputs":{"guesser":"[10]","picker":"[6]"},"expected":["[guesser] 6","[picker] 3"]},
+    {"inputs":{"guesser":"[1]","picker":"[1]"},"expected":["[guesser] 1","[picker] 1"]},
+    {"inputs":{"guesser":"[2]","picker":"[1]"},"expected":["[guesser] 1","[picker] 1"]},
+    {"inputs":{"guesser":"[2]","picker":"[2]"},"expected":["[guesser] 2","[picker] 2"]},
+    {"inputs":{"guesser":"[100000000]","picker":"[1]"},"expected":["[guesser] 1","[picker] 26"]},
+    {"inputs":{"guesser":"[100000000]","picker":"[100000000]"},"expected":["[guesser] 100000000","[picker] 27"]},
+    {"inputs":{"guesser":"[100000000]","picker":"[31415926]"},"expected":["[guesser] 31415926","[picker] 23"]},
+    {"inputs":{"guesser":"[1000]","picker":"[500]"},"expected":["[guesser] 500","[picker] 1"]},
+    {"inputs":{"guesser":"[3]","picker":"[3]"},"expected":["[guesser] 3","[picker] 2"]},
+    {"inputs":{"guesser":"[7]","picker":"[4]"},"expected":["[guesser] 4","[picker] 1"]},
+    {"inputs":{"guesser":"[369]","picker":"[340]"},"expected":["[guesser] 340","[picker] 6"]},
+    {"inputs":{"guesser":"[41926897]","picker":"[17972196]"},"expected":["[guesser] 17972196","[picker] 25"]},
+    {"inputs":{"guesser":"[17272652]","picker":"[2734456]"},"expected":["[guesser] 2734456","[picker] 23"]},
+    {"inputs":{"guesser":"[377]","picker":"[191]"},"expected":["[guesser] 191","[picker] 7"]},
+    {"inputs":{"guesser":"[46753455]","picker":"[35229063]"},"expected":["[guesser] 35229063","[picker] 25"]},
+    {"inputs":{"guesser":"[437]","picker":"[382]"},"expected":["[guesser] 382","[picker] 9"]},
+    {"inputs":{"guesser":"[30786884]","picker":"[16495535]"},"expected":["[guesser] 16495535","[picker] 25"]},
+    {"inputs":{"guesser":"[70022142]","picker":"[7777129]"},"expected":["[guesser] 7777129","[picker] 24"]},
+    {"inputs":{"guesser":"[9212518]","picker":"[6365317]"},"expected":["[guesser] 6365317","[picker] 22"]},
+    {"inputs":{"guesser":"[700]","picker":"[178]"},"expected":["[guesser] 178","[picker] 9"]},
+    {"inputs":{"guesser":"[401]","picker":"[168]"},"expected":["[guesser] 168","[picker] 6"]},
+    {"inputs":{"guesser":"[43052876]","picker":"[981364]"},"expected":["[guesser] 981364","[picker] 26"]}
+  ]
+}

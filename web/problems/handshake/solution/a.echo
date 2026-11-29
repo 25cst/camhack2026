@@ -1,0 +1,9 @@
+# Keep x, send it to b, then add whatever b sends back.
+on_start {
+    reg = recv
+    send "node://b/" .. reg
+}
+
+on_message {
+    print reg + recv
+}

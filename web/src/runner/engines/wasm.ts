@@ -6,9 +6,11 @@ import { EngineUnavailableError, ProgramError, type Engine } from './types'
 // The real engine: the Rust runtime (../../../../runtime) compiled to wasm.
 //
 // Every file is its own program (a node), each running in a Session, which
-// stops at the breakpoints set in its file. For each test case, every node gets
-// the case's `messages` on its queue, and they all run side by side; the output
-// is everything they printed, one line per `print`, in the order printed.
+// stops at the breakpoints set in its file. For each test case, a node gets the
+// input named after it (`a` for a.echo) on its queue, the first file also gets
+// `messages`, and they all run side by side. The output is everything they
+// printed, one line per `print`, in the order printed. With more than one file
+// each line starts with the node's name, `[a] 7` (see judge.ts).
 //
 // Nodes message each other with `send "node://<name>/<value>"` (see nodeServer
 // in ../worker.ts), so a node with nothing to do may still get a message later.
@@ -62,16 +64,20 @@ export const wasmEngine: Engine = {
 
   async runCase(program, inputs, context) {
     const rt = await runtime()
-    const messages = parseMessages(inputs.messages ?? Object.values(inputs)[0] ?? '[]')
+    const files = program as SourceFile[]
+    const tagged = files.length > 1
     const output: string[] = []
-    rt.set_output((stream, text) => {
-      if (stream === 'print') output.push(text)
-      context.output(stream, text)
+    rt.set_output((stream, text, node) => {
+      const line = tagged && node !== null ? `[${splitExtension(node)[0]}] ${text}` : text
+      if (stream === 'print') output.push(line)
+      context.output(stream, line)
     })
 
-    const nodes = (program as SourceFile[]).map((file) => {
+    const nodes = files.map((file, i) => {
+      const own = inputs[splitExtension(file.name)[0]]
       const node = {
         file: file.name,
+        messages: parseMessages(own ?? (i === 0 ? inputs.messages : undefined) ?? '[]'),
         session: new rt.Session(file.content, file.name, (line) => {
           node.paused = line !== null
           context.paused(file.name, line)
@@ -108,7 +114,7 @@ export const wasmEngine: Engine = {
     try {
       await Promise.all(
         nodes.map(async (node) => {
-          for (const m of messages) context.incoming(node.file, String(m))
+          for (const m of node.messages) context.incoming(node.file, String(m))
           node.session.set_breakpoints(context.breakpoints(node.file))
           context.attach(node.file, {
             setBreakpoints: (lines) => node.session.set_breakpoints(lines),
@@ -116,7 +122,7 @@ export const wasmEngine: Engine = {
             step: () => node.session.step(),
           })
           try {
-            await node.session.run(messages)
+            await node.session.run(node.messages)
           } catch (e) {
             // Anything but these (e.g. a wasm trap) is unexpected.
             if (e instanceof rt.RuntimeError) {

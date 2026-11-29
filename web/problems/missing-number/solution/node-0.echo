@@ -1,0 +1,20 @@
+# Sleep sort the numbers, and count how many land in their own place:
+# the i-th to come back (from 0) is i. Every number below the missing one
+# does, and none after it, so that count is the missing number.
+#
+# reg (bits):  0-7 INPUTS   8-15 BACK   16-23 IN_PLACE   32- the message
+on_message {
+    reg = recv * 0x100000000 + reg
+    if reg / 0x100000000 < 1000 {
+        # an input: sleep on it, and count it
+        send "https://" .. reg / 0x100000000 * 10 .. ".echo-server.siri.ws/" .. reg / 0x100000000 + 1000
+        reg = (reg & 0xFFFFFFFF) + 1
+    } else {
+        # back from sleeping: BACK + 1, and IN_PLACE + 1 if it's in its place
+        reg = (reg & 0xFFFFFFFF) + 0x100
+            + (reg / 0x100000000 - 1000 == (reg / 0x100 & 0xFF)) * 0x10000
+        if (reg / 0x100 & 0xFF) == (reg & 0xFF) {
+            print reg / 0x10000 & 0xFF
+        }
+    }
+}

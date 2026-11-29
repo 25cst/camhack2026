@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import { Link } from 'react-router-dom'
 import remarkGfm from 'remark-gfm'
+import { MermaidDiagram } from './MermaidDiagram'
 
 /** The bits of an HTML syntax tree (hast) node that headingIds uses. */
 interface TreeNode {
@@ -56,6 +57,13 @@ function LinkedHeading({ tag: Tag, id, children, ...props }: ComponentProps<'h1'
 type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6'
 const headingTags: HeadingTag[] = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']
 
+/** The source of a ```mermaid block, or null if `node` (a <pre>) is any other code block. */
+function mermaidSource(node: TreeNode | undefined): string | null {
+  const code = node?.children?.find((child) => child.type === 'element')
+  const classes = code?.tagName === 'code' ? code.properties?.className : undefined
+  return Array.isArray(classes) && classes.includes('language-mermaid') ? textOf(code!) : null
+}
+
 /** Site links stay in the app, `#` links stay on the page, anything else opens a new tab. */
 function MarkdownLink({ href = '', children, ...props }: ComponentProps<'a'>) {
   if (href.startsWith('/')) return <Link to={href}>{children}</Link>
@@ -76,6 +84,10 @@ interface Props {
 export function Markdown({ children, linkHeadings = false }: Props) {
   const components: Components = {
     a: ({ node: _node, ...props }) => <MarkdownLink {...props} />,
+    pre: ({ node, ...props }) => {
+      const source = mermaidSource(node as TreeNode | undefined)
+      return source === null ? <pre {...props} /> : <MermaidDiagram source={source.trimEnd()} />
+    },
   }
   if (linkHeadings) {
     for (const tag of headingTags) {
