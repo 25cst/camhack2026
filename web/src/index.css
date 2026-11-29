@@ -1,0 +1,283 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens, measured from leetcode.com (dark theme).
+ * layer-*: opaque surfaces, fill-*: translucent overlays, label-*: text.
+ */
+@theme {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif, 'Apple Color Emoji',
+    'Segoe UI Emoji';
+  --font-mono: Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+
+  --color-layer-0: #0f0f0f; /* workspace background */
+  --color-layer-1: #1a1a1a; /* page background */
+  --color-layer-2: #262626; /* panels */
+  --color-layer-nav: #282828; /* problem list navbar */
+  --color-layer-pop: #303030; /* popovers, tooltips */
+
+  --color-fill-1: rgb(255 255 255 / 0.06); /* panel headers, striped rows */
+  --color-fill-2: rgb(255 255 255 / 0.08); /* buttons, search */
+  --color-fill-3: rgb(255 255 255 / 0.1); /* pills, inputs */
+  --color-fill-4: rgb(255 255 255 / 0.14); /* hover */
+
+  --color-label-1: #f5f5f5;
+  --color-label-2: rgb(255 255 255 / 0.6);
+  --color-label-3: rgb(255 255 255 / 0.4);
+  --color-label-4: rgb(239 241 246 / 0.75);
+  --color-gray-text: #a8a8a8;
+
+  --color-divider: rgb(255 255 255 / 0.14);
+  --color-border: rgb(255 255 255 / 0.1);
+
+  --color-easy: #1cbaba;
+  --color-easy-badge: #46c6c2;
+  --color-medium: #ffb700;
+  --color-hard: #f63737;
+
+  --color-green-s: #2cbb5d;
+  --color-red-s: #ef4743;
+  --color-red-bg: rgb(246 54 54 / 0.08);
+  --color-blue-s: #0a84ff;
+  --color-blue-bg: rgb(10 132 255 / 0.18);
+  --color-brand-orange: #ffa116;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background: var(--color-layer-1);
+    color: var(--color-label-1);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 21px;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    color-scheme: dark;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Resize handles between workspace panels */
+[data-separator] {
+  position: relative;
+  outline: none;
+}
+[data-separator]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 9999px;
+  background: transparent;
+}
+[aria-orientation='vertical'][data-separator]::after {
+  width: 2px;
+}
+[aria-orientation='horizontal'][data-separator]::after {
+  height: 2px;
+}
+[data-separator='hover']::after,
+[data-separator='focus']::after {
+  background: var(--color-divider);
+}
+[data-separator='active']::after {
+  background: var(--color-blue-s);
+}
+
+/* Workspace panel tabs: a 1px bar between neighbours, hidden while either
+   neighbour is hovered (the hover background spans right up to it). */
+.panel-tab {
+  position: relative;
+}
+.panel-tab + .panel-tab {
+  margin-left: 1px;
+}
+.panel-tab + .panel-tab::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 50%;
+  width: 1px;
+  height: 14px;
+  translate: 0 -50%;
+  background: var(--color-divider);
+}
+.panel-tab:hover::before,
+.panel-tab:hover + .panel-tab::before {
+  opacity: 0;
+}
+
+/* Problem statements and editorials */
+.md {
+  font-size: 14px;
+  line-height: 21px;
+  color: #fff;
+  overflow-wrap: break-word;
+
+  & > :first-child {
+    margin-top: 0;
+  }
+  & p {
+    margin: 0 0 1em;
+  }
+  & strong {
+    font-weight: 600;
+    color: var(--color-label-1);
+  }
+  & a {
+    color: var(--color-blue-s);
+  }
+  & a:hover {
+    text-decoration: underline;
+  }
+  & h1,
+  & h2,
+  & h3,
+  & h4 {
+    color: var(--color-label-1);
+    font-weight: 600;
+    margin: 1.5em 0 0.75em;
+  }
+  /* Headings that link to themselves (Markdown linkHeadings). */
+  & [id] {
+    scroll-margin-top: 66px; /* clear the sticky site nav */
+  }
+  & .heading-link {
+    color: inherit;
+  }
+  & .heading-link:hover {
+    text-decoration: none;
+  }
+  & .heading-link:hover::after {
+    content: ' #';
+    color: var(--color-label-3);
+  }
+  & h1 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+  & h2 {
+    font-size: 20px;
+    line-height: 28px;
+  }
+  & h3 {
+    font-size: 16px;
+    line-height: 24px;
+  }
+  & h4 {
+    font-size: 14px;
+  }
+  & ul,
+  & ol {
+    margin: 0 0 1em;
+    padding-left: 2em;
+  }
+  & ul {
+    list-style: disc;
+  }
+  & ol {
+    list-style: decimal;
+  }
+  & li {
+    margin-bottom: 0.75em;
+  }
+  & li > ul,
+  & li > ol {
+    margin-top: 0.75em;
+  }
+  & code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--color-label-4);
+    background: rgb(255 255 255 / 0.07);
+    border: 1px solid rgb(247 250 255 / 0.12);
+    border-radius: 5px;
+    padding: 2px;
+    white-space: pre-wrap;
+  }
+  & pre {
+    margin: 0 0 1em;
+    padding: 0 0 0 1em;
+    border-left: 2px solid var(--color-divider);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    line-height: 22px;
+    color: var(--color-label-4);
+    white-space: pre-wrap;
+  }
+  & pre code {
+    font-size: inherit;
+    line-height: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+  }
+  & pre strong {
+    color: var(--color-label-1);
+  }
+  & blockquote {
+    margin: 0 0 1em;
+    padding-left: 1em;
+    border-left: 2px solid var(--color-divider);
+    color: var(--color-label-2);
+  }
+  & hr {
+    border: 0;
+    border-top: 1px solid var(--color-divider);
+    margin: 1.5em 0;
+  }
+  & table {
+    border-collapse: collapse;
+    margin: 0 0 1em;
+    display: block;
+    overflow-x: auto;
+  }
+  & th,
+  & td {
+    border: 1px solid var(--color-divider);
+    padding: 6px 12px;
+  }
+  & th {
+    background: var(--color-fill-1);
+    font-weight: 600;
+  }
+  & img {
+    max-width: 100%;
+  }
+}
+
+/* Editor font size; 16px on phones stops iOS zooming in on focus. */
+.code-editor .cm-editor {
+  font-size: 14px;
+}
+@media (max-width: 767px) {
+  .code-editor .cm-editor {
+    font-size: 16px;
+  }
+}

@@ -1,0 +1,5 @@
+# CARRY = a AND b. print it, and show it on the diagram:
+# send "http://diagram/wire/carry/" .. reg
+on_message {
+
+}
