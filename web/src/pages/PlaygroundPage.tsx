@@ -1,36 +1,34 @@
 import { useCallback, useRef, useState } from 'react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { CodeIcon, DiagramIcon, FolderIcon, Logo, NetworkIcon, TerminalIcon } from '../components/icons'
-import { PanelHeader, PanelShell, type TabSpec } from '../components/PanelHeader'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { FolderIcon, TerminalIcon } from '../components/icons'
+import type { TabSpec } from '../components/PanelHeader'
 import type { EditorHandle } from '../editor/CodeEditor'
 import { splitExtension } from '../lib/fileNames'
-import { keys, load } from '../lib/storage'
 import { useIsMobile } from '../lib/useMediaQuery'
 import { getProject, type Project } from '../playground'
 import { OutputView } from '../playground/OutputView'
 import { ProjectDrawer } from '../playground/ProjectDrawer'
 import { useUserProjects } from '../playground/userProjects'
-import { loadNetworkSettings } from '../runner/network'
-import type { Breakpoints } from '../runner/protocol'
-import { engineFromUrl } from '../runner/runner'
 import { useRunner } from '../runner/useRunner'
 import { caseRun } from '../workspace/caseRun'
 import { CodePane } from '../workspace/CodePane'
-import { NetworkView, RunVerdict } from '../workspace/console'
 import { DiagramView } from '../workspace/DiagramView'
+import { DesktopWorkspace, MobileWorkspace, TabbedPanel } from '../workspace/layout'
+import { NetworkView } from '../workspace/NetworkView'
+import { RunVerdict } from '../workspace/RunVerdict'
+import { hasSavedFiles } from '../workspace/savedFiles'
+import { codeTab, diagramTab, networkTab } from '../workspace/tabs'
 import { useDebugKeys } from '../workspace/useDebugKeys'
 import { useWorkspaceFiles } from '../workspace/useWorkspaceFiles'
-import { RunControls, SettingsLink } from '../workspace/WorkspaceNav'
+import { WorkspaceNav } from '../workspace/WorkspaceNav'
 
 type OutputTab = 'output' | 'network' | 'diagram'
 
-const codeTab: TabSpec<'code'> = { id: 'code', label: 'Code', icon: CodeIcon, iconClass: 'text-green-s' }
 const baseOutputTabs: TabSpec<OutputTab>[] = [
   { id: 'output', label: 'Output', icon: TerminalIcon, iconClass: 'text-green-s' },
-  { id: 'network', label: 'Network', icon: NetworkIcon, iconClass: 'text-blue-s' },
+  networkTab,
 ]
-const diagramTab: TabSpec<OutputTab> = { id: 'diagram', label: 'Diagram', icon: DiagramIcon, iconClass: 'text-green-s' }
 
 /** A playground run goes on until it ends or is stopped: the longest a timer can wait (about 24 days). */
 const NO_TIME_LIMIT_MS = 2 ** 31 - 1
@@ -53,13 +51,7 @@ function Playground({ project }: { project: Project }) {
   const isMobile = useIsMobile()
   const editor = useRef<EditorHandle>(null)
   const files = useWorkspaceFiles(project, editor)
-  const [engine] = useState(engineFromUrl)
-  const { state: run, run: startRun, cancel, debug, setBreakpoints } = useRunner(engine)
-  const breakpoints = useRef<Breakpoints>({})
-  const onBreakpoints = (b: Breakpoints) => {
-    breakpoints.current = b
-    setBreakpoints(b)
-  }
+  const { state: run, run: startRun, cancel, debug, setBreakpoints } = useRunner()
   // One input, put on the queue of the node it names: the first file's unless picked.
   const [input, setInput] = useState({ node: '', value: '[]' })
   const nodes = files.names.map((name) => splitExtension(name)[0])
@@ -70,7 +62,7 @@ function Playground({ project }: { project: Project }) {
   // when it was just picked from the list).
   const picked = (state as { picked?: boolean } | null)?.picked
   const [drawerOpen, setDrawerOpen] = useState(
-    () => !picked && project.id === '' && load<unknown>(keys.files(project.slug), null) === null,
+    () => !picked && project.id === '' && !hasSavedFiles(project.slug),
   )
   const closeDrawer = useCallback(() => setDrawerOpen(false), [setDrawerOpen])
   const openProject = (p: Project) => {
@@ -82,7 +74,7 @@ function Playground({ project }: { project: Project }) {
   }
 
   // -------------------------------------------------------------- tabs
-  const outputTabs = project.diagram ? [...baseOutputTabs, diagramTab] : baseOutputTabs
+  const outputTabs: TabSpec<OutputTab>[] = project.diagram ? [...baseOutputTabs, diagramTab] : baseOutputTabs
   // A project with a diagram is mostly there to be watched.
   const [outputTab, setOutputTab] = useState<OutputTab>(project.diagram ? 'diagram' : 'output')
   const [mobilePane, setMobilePane] = useState<'code' | 'output'>('code')
@@ -102,8 +94,6 @@ function Playground({ project }: { project: Project }) {
       files: files.current(),
       cases: [{ inputs, expected: null }],
       timeLimitMs: NO_TIME_LIMIT_MS,
-      network: loadNetworkSettings(),
-      breakpoints: breakpoints.current,
       onPaused: (at) => {
         files.select(at.file)
         if (isMobile) setMobilePane('code')
@@ -122,7 +112,7 @@ function Playground({ project }: { project: Project }) {
       diagnostics={run.diagnostics}
       paused={run.paused}
       editorRef={editor}
-      onBreakpoints={onBreakpoints}
+      onBreakpoints={setBreakpoints}
       onRun={onRun}
     />
   )
@@ -169,11 +159,7 @@ function Playground({ project }: { project: Project }) {
   }
 
   const nav = (
-    <header className="relative flex h-12 shrink-0 items-center gap-1 px-2.5 sm:px-3">
-      <Link to="/" className="mr-1 flex size-8 items-center justify-center" aria-label="Home">
-        <Logo className="size-[22px]" />
-      </Link>
-      <div className="mx-1 h-4 w-px bg-divider" />
+    <WorkspaceNav run={run} onRun={onRun} onStop={cancel} onDebug={debug}>
       <button
         type="button"
         onClick={() => setDrawerOpen((o) => !o)}
@@ -184,15 +170,7 @@ function Playground({ project }: { project: Project }) {
         <FolderIcon className="size-[18px] shrink-0 text-label-2" />
         <span className="truncate font-medium max-sm:hidden">{project.title}</span>
       </button>
-      <RunControls
-        running={run.status === 'running'}
-        paused={run.paused !== null}
-        onRun={onRun}
-        onStop={cancel}
-        onDebug={debug}
-      />
-      <SettingsLink />
-    </header>
+    </WorkspaceNav>
   )
   const drawer = (
     <ProjectDrawer
@@ -206,47 +184,34 @@ function Playground({ project }: { project: Project }) {
 
   if (isMobile) {
     return (
-      <div className="flex h-dvh flex-col bg-layer-0">
-        {nav}
-        <div className="relative flex min-h-0 flex-1 flex-col bg-layer-2 pb-[env(safe-area-inset-bottom)]">
-          <PanelHeader
-            tabs={mobileTabs}
-            active={mobileActive}
-            onSelect={selectMobile}
-            right={mobilePane === 'output' && <RunVerdict run={run} />}
-          />
-          <div className="relative min-h-0 flex-1">
-            {/* Kept mounted so the editor keeps its undo history and cursor. */}
-            <div className={mobilePane === 'code' ? 'h-full' : 'hidden'}>{codePane}</div>
-            <div className={mobilePane === 'output' ? 'h-full' : 'hidden'}>{outputBody}</div>
-          </div>
-          {drawer}
-        </div>
-      </div>
+      <MobileWorkspace
+        nav={nav}
+        overlay={drawer}
+        tabs={mobileTabs}
+        active={mobileActive}
+        onSelect={selectMobile}
+        right={mobilePane === 'output' && <RunVerdict run={run} />}
+        pane={mobilePane}
+        panes={{ code: codePane, output: outputBody }}
+      />
     )
   }
 
   return (
-    <div className="flex h-dvh flex-col bg-layer-0">
-      {nav}
-      <div className="relative min-h-0 flex-1 px-2.5 pb-2.5">
-        <Group orientation="horizontal" className="h-full">
-          <Panel id="code" defaultSize="50%" minSize="20%">
-            <PanelShell>
-              <PanelHeader tabs={[codeTab]} active="code" onSelect={() => editor.current?.focus()} />
-              <div className="min-h-0 flex-1">{codePane}</div>
-            </PanelShell>
-          </Panel>
-          <Separator className="w-2" />
-          <Panel id="output" defaultSize="50%" minSize="20%">
-            <PanelShell>
-              <PanelHeader tabs={outputTabs} active={outputTab} onSelect={(t) => setOutputTab(t)} right={<RunVerdict run={run} />} />
-              <div className="min-h-0 flex-1">{outputBody}</div>
-            </PanelShell>
-          </Panel>
-        </Group>
-        {drawer}
-      </div>
-    </div>
+    <DesktopWorkspace nav={nav} overlay={drawer}>
+      <Group orientation="horizontal" className="h-full">
+        <Panel id="code" defaultSize="50%" minSize="20%">
+          <TabbedPanel tabs={[codeTab]} active="code" onSelect={() => editor.current?.focus()}>
+            {codePane}
+          </TabbedPanel>
+        </Panel>
+        <Separator className="w-2" />
+        <Panel id="output" defaultSize="50%" minSize="20%">
+          <TabbedPanel tabs={outputTabs} active={outputTab} onSelect={(t) => setOutputTab(t)} right={<RunVerdict run={run} />}>
+            {outputBody}
+          </TabbedPanel>
+        </Panel>
+      </Group>
+    </DesktopWorkspace>
   )
 }

@@ -1,5 +1,5 @@
 import type { CaseResult } from '../runner/protocol'
-import type { LogLine, PausedAt, RunState } from '../runner/useRunner'
+import type { LogLine, PausedAt, RunState } from '../runner/runState'
 
 export type CaseInputs = Record<string, string>
 

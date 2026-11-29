@@ -3,6 +3,7 @@
 
 import type { DiagramScript } from '../diagram/api'
 import { diagramLoader } from '../diagram/scripts'
+import { parseFrontmatter, starterFilesIn } from '../lib/content'
 import { splitExtension } from '../lib/fileNames'
 import { checkLoader } from '../runner/check'
 import type { SourceFile } from '../runner/protocol'
@@ -67,23 +68,8 @@ const DEFAULT_TIME_LIMIT_MS = 2000
 const DEFAULT_FILE = 'node-0.echo'
 
 function starterFiles(dir: string): SourceFile[] {
-  const prefix = `${dir}/starter/`
-  const files = Object.entries(starters)
-    .filter(([path]) => path.startsWith(prefix))
-    .map(([path, content]) => ({ name: path.slice(prefix.length), content }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+  const files = starterFilesIn(starters, dir).sort((a, b) => a.name.localeCompare(b.name))
   return files.length > 0 ? files : [{ name: DEFAULT_FILE, content: '' }]
-}
-
-export function parseFrontmatter(source: string): { data: Record<string, string>; body: string } {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(source)
-  if (!match) return { data: {}, body: source }
-  const data: Record<string, string> = {}
-  for (const line of match[1].split(/\r?\n/)) {
-    const kv = /^\s*([\w-]+)\s*:\s*(.*?)\s*(?:#.*)?$/.exec(line)
-    if (kv) data[kv[1]] = kv[2].replace(/^(['"])(.*)\1$/, '$2')
-  }
-  return { data, body: source.slice(match[0].length) }
 }
 
 function parseDifficulty(value: string | undefined, slug: string): Difficulty {

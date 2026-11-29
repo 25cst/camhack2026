@@ -13,13 +13,10 @@ import {
 } from '../components/icons'
 import { neighbours, type Problem } from '../problems'
 import type { DebugCommand } from '../runner/protocol'
+import type { RunState } from '../runner/runState'
 
-interface Props {
-  problem: Problem
-  running: boolean
-  /** Stopped at a breakpoint. */
-  paused: boolean
-  compact: boolean
+interface RunControlsProps {
+  run: RunState
   onRun(): void
   onStop(): void
   onDebug(command: DebugCommand): void
@@ -28,19 +25,27 @@ interface Props {
 const iconButton =
   'flex size-8 items-center justify-center rounded-[5px] text-label-2 hover:bg-fill-3 hover:text-label-1'
 
-export function WorkspaceNav({ problem, running, paused, compact, onRun, onStop, onDebug }: Props) {
-  const { prev, next } = neighbours(problem.slug)
-
+/** The workspace's nav bar: home, then `children` (where this workspace is), Run in the middle, Settings. */
+export function WorkspaceNav({ children, ...controls }: RunControlsProps & { children: ReactNode }) {
   return (
     <header className="relative flex h-12 shrink-0 items-center gap-1 px-2.5 sm:px-3">
       <Link to="/" className="mr-1 flex size-8 items-center justify-center" aria-label="Home">
         <Logo className="size-[22px]" />
       </Link>
       <div className="mx-1 h-4 w-px bg-divider" />
-      <Link
-        to="/problems"
-        className="flex h-8 items-center gap-2 rounded-[5px] px-2 text-label-1 hover:bg-fill-3"
-      >
+      {children}
+      <RunControls {...controls} />
+      <SettingsLink />
+    </header>
+  )
+}
+
+/** The problem page's place in the nav bar: back to the list, and on wider screens, the problems either side. */
+export function ProblemLinks({ problem, compact }: { problem: Problem; compact: boolean }) {
+  const { prev, next } = neighbours(problem.slug)
+  return (
+    <>
+      <Link to="/problems" className="flex h-8 items-center gap-2 rounded-[5px] px-2 text-label-1 hover:bg-fill-3">
         <ListIcon className="size-[18px] text-label-2" />
         <span className="font-medium max-sm:hidden">Problem List</span>
       </Link>
@@ -50,13 +55,11 @@ export function WorkspaceNav({ problem, running, paused, compact, onRun, onStop,
           <NeighbourLink problem={next} label="Next problem" icon={<ChevronRight className="size-[18px]" />} />
         </>
       )}
-      <RunControls running={running} paused={paused} onRun={onRun} onStop={onStop} onDebug={onDebug} />
-      <SettingsLink />
-    </header>
+    </>
   )
 }
 
-export function SettingsLink() {
+function SettingsLink() {
   return (
     <Link to="/settings" className={`${iconButton} ml-auto`} aria-label="Settings" title="Settings">
       <SettingsIcon className="size-[18px]" />
@@ -65,7 +68,9 @@ export function SettingsLink() {
 }
 
 /** Run / Stop, centred in the nav bar, with Continue and Step beside it while paused. */
-export function RunControls({ running, paused, onRun, onStop, onDebug }: Omit<Props, 'problem' | 'compact'>) {
+function RunControls({ run, onRun, onStop, onDebug }: RunControlsProps) {
+  const running = run.status === 'running'
+  const paused = run.paused !== null
   const runShortcut = navigator.platform.startsWith('Mac') ? "⌘'" : "Ctrl+'"
   return (
     <div className="absolute left-1/2 -translate-x-1/2">

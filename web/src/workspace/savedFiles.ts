@@ -27,3 +27,6 @@ export function storeFiles(problem: Pick<Problem, 'slug' | 'files'>, files: Sour
     files.map((f): StoredFile => (starter.get(f.name) === f.content ? { name: f.name } : f)),
   )
 }
+
+/** The player has changed the files from the starter ones. */
+export const hasSavedFiles = (slug: string) => load<unknown>(keys.files(slug), null) !== null

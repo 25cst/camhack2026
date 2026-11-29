@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode, type SVGProps } from 'react'
+import { useDismiss } from '../lib/useDismiss'
 import { ChevronDoubleRight } from './icons'
 
 export interface TabSpec<T extends string> {
@@ -140,21 +141,7 @@ function OverflowMenu<T extends string>({
   onClose(): void
 }) {
   const menu = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const onPointer = (e: PointerEvent) => {
-      const target = e.target as Element
-      // The toggle button handles its own clicks.
-      if (!menu.current?.contains(target) && !target.closest('[data-overflow-toggle]')) onClose()
-    }
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    document.addEventListener('pointerdown', onPointer)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', onPointer)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [onClose])
+  useDismiss(menu, '[data-overflow-toggle]', onClose)
 
   return (
     <div

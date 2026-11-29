@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CloseIcon, CopyIcon, FolderIcon, MenuIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/icons'
 import { plural } from '../lib/plural'
+import { useDismiss } from '../lib/useDismiss'
 import { restoreFiles } from '../workspace/savedFiles'
 import { demoProjects, type Project } from '.'
 import { copyProject, createProject, deleteProject, renameProject, untitled, useUserProjects } from './userProjects'
@@ -244,16 +245,8 @@ function ProjectMenu({ actions, onClose }: { actions: MenuAction[]; onClose(): v
   const menu = useRef<HTMLDivElement>(null)
 
   useEffect(() => menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(), [])
-
-  useEffect(() => {
-    const onPointer = (e: PointerEvent) => {
-      const target = e.target as Element
-      // The toggle buttons handle their own clicks.
-      if (!menu.current?.contains(target) && !target.closest('[data-project-menu]')) onClose()
-    }
-    document.addEventListener('pointerdown', onPointer)
-    return () => document.removeEventListener('pointerdown', onPointer)
-  }, [onClose])
+  // The drawer handles Escape: it closes this menu first, then the drawer.
+  useDismiss(menu, '[data-project-menu]', onClose, { escape: false })
 
   return (
     <div

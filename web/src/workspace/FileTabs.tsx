@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, CloseIcon, PlusIcon } from '../components/icons'
 import { invalidBaseName, splitExtension } from '../lib/fileNames'
+import { useDismiss } from '../lib/useDismiss'
 
 interface Props {
   files: string[]
@@ -175,21 +176,7 @@ function FileMenu({
 
   // Start from the open file, so the arrow keys move on from it.
   useEffect(() => menu.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus(), [])
-
-  useEffect(() => {
-    const onPointer = (e: PointerEvent) => {
-      const target = e.target as Element
-      // The toggle button handles its own clicks.
-      if (!menu.current?.contains(target) && !target.closest('[data-files-toggle]')) onClose()
-    }
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    document.addEventListener('pointerdown', onPointer)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', onPointer)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [onClose])
+  useDismiss(menu, '[data-files-toggle]', onClose)
 
   const moveFocus = (step: number) => {
     const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]

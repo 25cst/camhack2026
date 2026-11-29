@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Spinner } from '../components/icons'
 import { Markdown } from '../components/Markdown'
-import type { RunState } from '../runner/useRunner'
+import type { RunState } from '../runner/runState'
 import type { CaseRun } from '../workspace/caseRun'
-import { Field, ValueBox } from '../workspace/console'
+import { Field, fieldInputClass, OutputLog, RunHeading, ValueBox, type Heading } from '../workspace/ui'
 import type { Project } from '.'
 
 /** What the run is doing, as the Output tab's heading. */
-function heading(run: RunState, r: CaseRun | null): { text: string; color: string } | null {
+function heading(run: RunState, r: CaseRun | null): Heading | null {
   if (r?.paused) return { text: `Paused at ${r.paused.file}, line ${r.paused.line}`, color: 'text-medium' }
   if (run.status === 'running') return { text: 'Running…', color: 'text-label-2' }
   switch (run.verdict) {
@@ -49,7 +48,6 @@ export function OutputView({
   caseRun: CaseRun | null
 }) {
   const [showDebug, setShowDebug] = useState(true)
-  const shown = caseRun?.log.filter((l) => showDebug || l.stream === 'print') ?? []
   const title = heading(run, caseRun)
   const result = caseRun?.result
   const error = result?.error ?? (run.status === 'done' ? run.message : null)
@@ -60,7 +58,7 @@ export function OutputView({
   useEffect(() => {
     const el = scroller.current
     if (el && pinned.current) el.scrollTop = el.scrollHeight
-  }, [shown.length])
+  }, [caseRun?.log.length, showDebug])
 
   return (
     <div
@@ -72,13 +70,7 @@ export function OutputView({
       className="h-full overflow-y-auto px-5 py-4"
     >
       {title && (
-        <div className="mb-4 flex items-baseline gap-2">
-          <h2 className={`flex items-center gap-2 text-lg font-medium ${title.color}`}>
-            {run.status === 'running' && !caseRun?.paused && <Spinner className="size-4" />}
-            {title.text}
-          </h2>
-          {result && <span className="text-xs text-label-3">Runtime: {Math.round(result.runtimeMs)} ms</span>}
-        </div>
+        <RunHeading heading={title} spinner={run.status === 'running' && !caseRun?.paused} runtimeMs={result?.runtimeMs} />
       )}
 
       <Field
@@ -108,37 +100,17 @@ export function OutputView({
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
-          className="block w-full rounded-lg border border-transparent bg-fill-3 px-3 py-2.5 font-mono text-sm text-label-1 outline-none focus:border-blue-s max-md:text-base"
+          className={fieldInputClass}
         />
       </Field>
 
       {caseRun ? (
-        <Field
-          label="Output"
-          aside={
-            <label className="flex cursor-pointer items-center gap-1.5 font-normal text-label-2 select-none">
-              <input
-                type="checkbox"
-                checked={showDebug}
-                onChange={(e) => setShowDebug(e.target.checked)}
-                className="size-3.5 cursor-pointer accent-blue-s"
-              />
-              Show debug messages
-            </label>
-          }
-        >
-          <ValueBox>
-            {shown.length === 0 ? (
-              <span className="text-label-3">{caseRun.running ? 'Nothing printed yet…' : '(empty)'}</span>
-            ) : (
-              shown.map((l, i) => (
-                <div key={i} className={l.stream === 'debug' ? 'text-label-2 italic' : undefined}>
-                  {l.text || ' '}
-                </div>
-              ))
-            )}
-          </ValueBox>
-        </Field>
+        <OutputLog
+          log={caseRun.log}
+          showDebug={showDebug}
+          onShowDebug={setShowDebug}
+          empty={caseRun.running ? 'Nothing printed yet…' : '(empty)'}
+        />
       ) : (
         run.status === 'idle' && (
           <Field label={`About ${project.title}`}>

@@ -3,7 +3,7 @@ import { ResetIcon } from '../components/icons'
 import { CodeEditor, type DiagnosticCounts, type EditorHandle } from '../editor/CodeEditor'
 import { plural } from '../lib/plural'
 import type { Breakpoints, SourceDiagnostic } from '../runner/protocol'
-import type { PausedAt } from '../runner/useRunner'
+import type { PausedAt } from '../runner/runState'
 import { FileTabs } from './FileTabs'
 import type { WorkspaceFiles } from './useWorkspaceFiles'
 

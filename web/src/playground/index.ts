@@ -9,8 +9,8 @@
 
 import type { DiagramScript } from '../diagram/api'
 import { diagramLoader } from '../diagram/scripts'
+import { parseFrontmatter, starterFilesIn } from '../lib/content'
 import { splitExtension } from '../lib/fileNames'
-import { parseFrontmatter } from '../problems'
 import type { SourceFile } from '../runner/protocol'
 
 export interface Project {
@@ -57,16 +57,12 @@ function load(): Project[] {
     const dir = path.slice(0, path.lastIndexOf('/'))
     const id = dir.slice(dir.lastIndexOf('/') + 1)
     const { data, body } = parseFrontmatter(source)
-    const prefix = `${dir}/starter/`
     const tabOrder = (data.files ?? '').split(',').map((f) => f.trim())
     const rank = (name: string) => {
       const i = tabOrder.indexOf(splitExtension(name)[0])
       return i < 0 ? Infinity : i
     }
-    const files = Object.entries(starters)
-      .filter(([p]) => p.startsWith(prefix))
-      .map(([p, content]) => ({ name: p.slice(prefix.length), content }))
-      .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name))
+    const files = starterFilesIn(starters, dir).sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name))
     const slug = `playground/${id}`
     return {
       order: Number(data.order) || Infinity,

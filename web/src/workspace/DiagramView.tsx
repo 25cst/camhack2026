@@ -4,7 +4,7 @@ import { DiagramSvg } from '../diagram/render'
 import { errorMessage } from '../lib/errorMessage'
 import { plural } from '../lib/plural'
 import type { SourceFile } from '../runner/protocol'
-import type { CaseDiagram } from '../runner/useRunner'
+import type { CaseDiagram } from '../runner/runState'
 
 interface Props {
   load: () => Promise<DiagramScript>

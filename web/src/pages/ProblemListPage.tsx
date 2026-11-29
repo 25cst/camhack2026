@@ -5,12 +5,13 @@ import { AttemptedIcon, CheckCircleIcon, SearchIcon, SolvedCountIcon } from '../
 import { SiteNav } from '../components/SiteNav'
 import { keys, load } from '../lib/storage'
 import { problems, type Difficulty, type Problem } from '../problems'
+import { hasSavedFiles } from '../workspace/savedFiles'
 
 type Status = 'solved' | 'attempted' | null
 
 function statusOf(p: Problem): Status {
   if (load(keys.solved(p.slug), false)) return 'solved'
-  if (load<unknown>(keys.files(p.slug), null) !== null) return 'attempted'
+  if (hasSavedFiles(p.slug)) return 'attempted'
   return null
 }
 

@@ -20,17 +20,21 @@ problems/<slug>/          problem content: markdown + tests (see problems/README
 learn.md                  the Learn page (home): markdown, every heading links to itself
 src/
   problems/               loads problems/ at build time
-  pages/                  learn, problem list, problem workspace, settings
-  workspace/              the problem page's panels
+  playground/             loads playground/ at build time; the player's own projects
+  pages/                  learn, problem list, problem and playground workspaces, settings
+  workspace/              panels shared by the problem and playground pages
+    layout.tsx            desktop panels / phone tabs, shared by both pages
+    WorkspaceNav.tsx      nav bar with Run / Stop and the debugger buttons
     useWorkspaceFiles.ts  the player's files: edit, add/delete/rename/reorder, save
     useTestCases.ts       the editable test cases and which one is selected
     CodePane.tsx          file tabs + editor + status bar
-    console.tsx           case list shared by the Testcase / Network / Diagram tabs
+    ConsoleBody.tsx       case list shared by the Testcase / Network / Diagram tabs
+    ui.tsx                fields, value boxes, output log, run heading
   diagram/
     api.ts                what problems' diagram.ts scripts are written against
     scripts.ts            finds a problem's diagram script (page and worker)
     render.tsx            gates, pins and wires as SVG
-  lib/                    localStorage, media queries, file names, small helpers
+  lib/                    localStorage, frontmatter, media queries, popups, file names, small helpers
   editor/
     CodeEditor.tsx        CodeMirror 6 wrapper, one state per file (live syntax check + run diagnostics → squiggles)
     theme.ts              dark theme + syntax colours
@@ -38,6 +42,8 @@ src/
   runner/
     protocol.ts           page ⇄ worker messages
     runner.ts             fresh worker per run, per-case time limit, cancel
+    runState.ts           the run as the page sees it, built from runner events
+    useRunner.ts          React hook: starts runs, holds their state and breakpoints
     worker.ts             compile → run each case → judge; logs fetch() for the Network tab
     judge.ts              compares printed output with the expected output
     network.ts            network settings; routes requests to local servers, the fake or real network
