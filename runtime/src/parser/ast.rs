@@ -3,7 +3,6 @@ use std::collections::HashMap;
 use super::common::*;
 use super::lex::{Token, TokenData};
 use crate::definitions::*;
-use crate::parser::ast::ErrorCat::DuplicateFunction;
 use crate::parser::lex::TokenData::{
     Assign, Concat_, Divide, Eq, Ge, Gt, Ident, LBrace, LPar, Le, Lt, Minus, Neq, Number, Plus, RBrace, RPar, Str, Times,
 };
@@ -76,7 +75,7 @@ impl AstGen {
         ))
     }
 
-    fn parse_smt(&self, mut i: usize) -> Result<(usize, Statement), Error> {
+    fn parse_smt(&self, i: usize) -> Result<(usize, Statement), Error> {
         let (mut i, t) = self.must_consume(i)?;
         // F*** this data structure!!! Why does If not get Vec<Statement> as a block! ffs
         match &t.data {
