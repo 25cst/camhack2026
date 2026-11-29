@@ -125,8 +125,8 @@ mod lex_impl {
         Times,
         Divide,
         Bitand,
-        Bitor,
         Bitxor,
+        Bitor,
         Concat_,
         // comparisons
         Eq,
@@ -275,30 +275,34 @@ mod lex_impl {
         pub fn t_number(&mut self, mut i: usize) -> Result<usize, Error> {
             let start = i;
 
-            let base = if [self[i], self[i + 1]] == ['0', 'x'] {
+            let (base, digits_start) = if [self[i], self[i + 1].to_ascii_lowercase()] == ['0', 'x'] {
                 i += 2;
+                let digits_start = i;
                 while ('0'..='9').contains(&self[i])
                     || ('a'..='f').contains(&self[i].to_ascii_lowercase())
                 {
                     i += 1;
                 }
-                16
-            } else if [self[i], self[i + 1]] == ['0', 'b'] {
+                (16, digits_start)
+            } else if [self[i], self[i + 1].to_ascii_lowercase()] == ['0', 'b'] {
+                i += 2;
+                let digits_start = i;
                 // Note: we still consume 2-9 too for more comprehensible error for 0b102
                 while ('0'..='9').contains(&self[i]) {
                     i += 1;
                 }
-                2
+                (2, digits_start)
             } else {
                 while ('0'..='9').contains(&self[i]) {
                     i += 1;
                 }
-                10
+                (10, start)
             };
 
             let region = Region::new(start, i);
+            let digits_region = Region::new(digits_start, i);
             // we parse to u64 then convert so that 0xFF...FF gives -1 correctly
-            let value_bits = u64::from_str_radix(&self.eval_region(&region), base)
+            let value_bits = u64::from_str_radix(&self.eval_region(&digits_region), base)
                 .map_err(|_| ErrorCat::InvalidInt.with(region))?;
             Ok(self.add_token(TokenData::Number(value_bits as i64).with(region)))
         }
