@@ -1,0 +1,13 @@
+{
+  "params": ["messages"],
+  "cases": [
+    { "inputs": { "messages": "[40,41,0]" }, "expected": "true" },
+    { "inputs": { "messages": "[40,41,91,93,123,125,0]" }, "expected": "true" },
+    { "inputs": { "messages": "[40,93,0]" }, "expected": "false" },
+    { "inputs": { "messages": "[91,40,41,93,0]" }, "expected": "true" },
+    { "inputs": { "messages": "[40,91,41,93,0]" }, "expected": "false" },
+    { "inputs": { "messages": "[41,40,0]" }, "expected": "false" },
+    { "inputs": { "messages": "[123,123,91,0]" }, "expected": "false" },
+    { "inputs": { "messages": "[123,91,40,123,91,40,123,91,40,123,125,41,93,125,41,93,125,41,93,125,0]" }, "expected": "true" }
+  ]
+}
