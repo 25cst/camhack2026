@@ -58,6 +58,7 @@ export function ConsoleBody({
           params={problem.tests.params}
           inputs={inputs}
           expected={testCases.expectedFor(inputs)}
+          hasCheck={problem.hasCheck}
           run={selectedRun}
           onChange={testCases.setInput}
         />
@@ -348,13 +349,16 @@ function TestcaseView({
   params,
   inputs,
   expected,
+  hasCheck,
   run,
   onChange,
 }: {
   params: string[]
   inputs: CaseInputs
-  /** From the problem's tests; null for custom cases. */
-  expected: string | null
+  /** Lines from the problem's tests; null for custom cases. */
+  expected: string[] | null
+  /** The problem has a check, which passes other outputs too. */
+  hasCheck: boolean
   run: CaseRun | null
   onChange(param: string, value: string): void
 }) {
@@ -426,12 +430,12 @@ function TestcaseView({
         </Field>
       )}
 
-      <Field label="Expected">
+      <Field label={hasCheck && expected !== null ? "Expected (or anything the problem's check accepts)" : 'Expected'}>
         <ValueBox>
           {expected === null ? (
             <span className="text-label-3">No expected output for a custom test case.</span>
           ) : (
-            expected || <span className="text-label-3">(empty)</span>
+            expected.join('\n') || <span className="text-label-3">(empty)</span>
           )}
         </ValueBox>
       </Field>

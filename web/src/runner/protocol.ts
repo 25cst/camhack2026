@@ -18,8 +18,8 @@ export interface SourceFile {
 
 export interface RunCase {
   inputs: Record<string, string>
-  /** null for custom test cases the user added: no verdict, just output. */
-  expected: string | null
+  /** Lines it should print; null for custom test cases the user added: no verdict, just output. */
+  expected: string[] | null
 }
 
 /** 1-based lines to pause at, by file name. */
