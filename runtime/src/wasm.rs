@@ -53,10 +53,13 @@ pub async fn run(source: String, messages: Vec<i64>) -> Result<String, JsValue> 
             .await
             .map_err(|e| JsValue::from_str(&format!("{e:?}")))?;
     }
-    state
-        .execute(&program)
-        .await
-        .map_err(|e| JsValue::from_str(&format!("{e:?}")))?;
+    let result = state.execute(&program).await;
+    // Requests can still be in flight when execute() returns (after an error,
+    // or with no on_message), and they panic if the receiver in `state` is gone
+    // when they reply. Leak it instead: the page kills the worker after a run.
+    // TODO: drop it normally once the executor tolerates a closed channel.
+    std::mem::forget(state);
+    result.map_err(|e| JsValue::from_str(&format!("{e:?}")))?;
     // TODO: return the program's output once `print` exists.
     Ok(String::new())
 }
