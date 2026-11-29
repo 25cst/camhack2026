@@ -130,14 +130,14 @@ impl AstGen {
                 ))
             }
             Ident(s) if s == "print" => {
-                let (i, expr) = self.parse_number_expr(i)?;
+                let (i, expr) = self.parse_string_expr(i)?;
                 Ok((
                     i,
                     Statement::new(t.lineno as u64 /* ffs */, StatementVariant::Print(expr)),
                 ))
             }
             Ident(s) if s == "debug" => {
-                let (i, expr) = self.parse_number_expr(i)?;
+                let (i, expr) = self.parse_string_expr(i)?;
                 Ok((
                     i,
                     Statement::new(t.lineno as u64 /* ffs */, StatementVariant::Debug(expr)),
