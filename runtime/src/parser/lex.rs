@@ -25,6 +25,9 @@ pub enum TokenData {
     Minus,
     Times,
     Divide,
+    Bitand,
+    Bitxor,
+    Bitor,
     Concat_,
     // comparisons
     Eq,
@@ -58,6 +61,9 @@ impl From<lex_impl::TokenData> for Option<TokenData> {
             ITokenData::Minus => Some(TokenData::Minus),
             ITokenData::Times => Some(TokenData::Times),
             ITokenData::Divide => Some(TokenData::Divide),
+            ITokenData::Bitand => Some(TokenData::Bitand),
+            ITokenData::Bitxor => Some(TokenData::Bitxor),
+            ITokenData::Bitor => Some(TokenData::Bitor),
             ITokenData::Concat_ => Some(TokenData::Concat_),
             // comparisons
             ITokenData::Eq => Some(TokenData::Eq),
@@ -118,6 +124,9 @@ mod lex_impl {
         Minus,
         Times,
         Divide,
+        Bitand,
+        Bitxor,
+        Bitor,
         Concat_,
         // comparisons
         Eq,
@@ -192,15 +201,18 @@ mod lex_impl {
 
         // ! NOTE: Horrendously ugly duplication. REFACTOR: general maximal munch
         pub fn t_double_char_token(&mut self, i: usize) -> Option<usize> {
-            let tc_map = HashMap::from([
-                ("==", TokenData::Eq),
-                ("!=", TokenData::Neq),
-                (">=", TokenData::Ge),
-                ("<=", TokenData::Le),
-                ("..", TokenData::Concat_),
-            ].map(|(a, b)| (a.chars().collect::<Box<[char]>>(), b)));
+            let tc_map = HashMap::from(
+                [
+                    ("==", TokenData::Eq),
+                    ("!=", TokenData::Neq),
+                    (">=", TokenData::Ge),
+                    ("<=", TokenData::Le),
+                    ("..", TokenData::Concat_),
+                ]
+                .map(|(a, b)| (a.chars().collect::<Box<[char]>>(), b)),
+            );
             tc_map
-                .get([self[i], self[i+1]].as_slice())
+                .get([self[i], self[i + 1]].as_slice())
                 .cloned()
                 .map(|v| self.add_token(v.with(Region::new(i, i + 2))))
         }
@@ -215,6 +227,9 @@ mod lex_impl {
                 ('+', TokenData::Plus),
                 ('-', TokenData::Minus),
                 ('*', TokenData::Times),
+                ('&', TokenData::Bitand),
+                ('^', TokenData::Bitxor),
+                ('|', TokenData::Bitor),
                 ('/', TokenData::Divide),
                 ('=', TokenData::Assign),
                 ('<', TokenData::Lt),
@@ -237,7 +252,9 @@ mod lex_impl {
                     // TODO: proper escapes?
                     let escaped = self[i + 1];
                     if escaped == '\n' {
-                        return ErrorCat::NonTermString.with(Region::new(start, i + 1)).into();
+                        return ErrorCat::NonTermString
+                            .with(Region::new(start, i + 1))
+                            .into();
                     }
                     v_chars.push(escaped);
                     i += 2; // and escaped char
@@ -257,21 +274,37 @@ mod lex_impl {
 
         pub fn t_number(&mut self, mut i: usize) -> Result<usize, Error> {
             let start = i;
-            while ('0'..='9').contains(&self[i]) {
-                i += 1;
-            }
+
+            let (base, digits_start) = if [self[i], self[i + 1].to_ascii_lowercase()] == ['0', 'x'] {
+                i += 2;
+                let digits_start = i;
+                while ('0'..='9').contains(&self[i])
+                    || ('a'..='f').contains(&self[i].to_ascii_lowercase())
+                {
+                    i += 1;
+                }
+                (16, digits_start)
+            } else if [self[i], self[i + 1].to_ascii_lowercase()] == ['0', 'b'] {
+                i += 2;
+                let digits_start = i;
+                // Note: we still consume 2-9 too for more comprehensible error for 0b102
+                while ('0'..='9').contains(&self[i]) {
+                    i += 1;
+                }
+                (2, digits_start)
+            } else {
+                while ('0'..='9').contains(&self[i]) {
+                    i += 1;
+                }
+                (10, start)
+            };
+
             let region = Region::new(start, i);
-            Result::Ok(
-                self.add_token(
-                    TokenData::Number(
-                        region
-                            .eval_vch(&self.chars)
-                            .parse()
-                            .map_err(|_| ErrorCat::InvalidInt.with(region))?,
-                    )
-                    .with(region),
-                ),
-            )
+            let digits_region = Region::new(digits_start, i);
+            // we parse to u64 then convert so that 0xFF...FF gives -1 correctly
+            let value_bits = u64::from_str_radix(&self.eval_region(&digits_region), base)
+                .map_err(|_| ErrorCat::InvalidInt.with(region))?;
+            Ok(self.add_token(TokenData::Number(value_bits as i64).with(region)))
         }
 
         pub fn t_indent(&mut self, mut i: usize) -> Result<usize, Error> {
