@@ -1,10 +1,11 @@
 use std::collections::HashMap;
-use std::ops::Index;
 
 use super::common::*;
 use super::lex::{Token, TokenData};
 use crate::definitions::*;
-use crate::parser::lex::TokenData::{Equals, Ident, LBrace, RBrace};
+use crate::parser::lex::TokenData::{
+    Assign, Concat_, Divide, Ident, LBrace, LPar, Minus, Number, Plus, RBrace, RPar, Str, Times,
+};
 
 pub type Error = ErrorWithRegion<ErrorCat>;
 pub enum ErrorCat {
@@ -13,7 +14,8 @@ pub enum ErrorCat {
     ExpectedIdent,
     UnexpectedEof,
     ExpectedToken(TokenData),
-    IllegalSmt
+    IllegalSmt,
+    IllegalExpr,
 }
 impl ErrorData for ErrorCat {}
 
@@ -68,40 +70,139 @@ impl AstGen {
                 let (i, expr) = self.parse_number_expr(i)?;
                 let (mut i, if_block) = self.parse_block(i)?;
                 // ! else if?
-                let (i, else_block) = if self.get(i).map(|v| &v.data) == Some(&Ident("else".to_string())) {
-                    i += 1;
-                    self.parse_block(i)?
-                } else { (i, Statement::new(3000, StatementVariant::Compound(Vec::new()))) };
+                let (i, else_block) =
+                    if self.get(i).map(|v| &v.data) == Some(&Ident("else".to_string())) {
+                        i += 1;
+                        self.parse_block(i)?
+                    } else {
+                        (
+                            i,
+                            Statement::new(3000, StatementVariant::Compound(Vec::new())),
+                        )
+                    };
                 // TODO: lineno!!!!!!!!!
-                Ok((i, Statement::new(2000, StatementVariant::If(expr, Box::new(if_block), Box::new(else_block)))))
-            },
+                Ok((
+                    i,
+                    Statement::new(
+                        2000,
+                        StatementVariant::If(expr, Box::new(if_block), Box::new(else_block)),
+                    ),
+                ))
+            }
             Ident(s) if s == "reg" => {
-                let i = self.expect_consume_t(i, Equals)?;
+                let i = self.expect_consume_t(i, Assign)?;
                 let (i, expr) = self.parse_number_expr(i)?;
                 Ok((i, Statement::new(4000, StatementVariant::Store(expr))))
-            },
+            }
             Ident(s) if s == "send" => {
                 let (i, expr) = self.parse_string_expr(i)?;
                 Ok((i, Statement::new(5000, StatementVariant::Send(expr))))
-            },
-            Ident(s)  if s == "invoke" => {
+            }
+            Ident(s) if s == "invoke" => {
                 let (i2, ident) = self.must_consume(i)?;
                 if let Ident(name) = &ident.data {
                     i = i2;
-                    Ok((i, Statement::new(6000, StatementVariant::Invoke(StringChunk::new(name.clone())))))
+                    Ok((
+                        i,
+                        Statement::new(
+                            6000,
+                            StatementVariant::Invoke(StringChunk::new(name.clone())),
+                        ),
+                    ))
                 } else {
                     ErrorCat::ExpectedIdent.with(ident.region).into()
                 }
-            },
-            _ => ErrorCat::IllegalSmt.with(t.region).into()
+            }
+            _ => ErrorCat::IllegalSmt.with(t.region).into(),
         }
     }
 
-    fn parse_number_expr(&self, mut i: usize) -> Result<(usize, NumberExpr), Error> {
-        todo!()
+    // Expression operator precedence, most to least binding:
+    // 1. grouping () {}
+    // 2. + - (unary)
+    // 3. * /
+    // 4. + -
+    // 5. .. (concat)
+    fn parse_number_expr(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
+        let (mut i, mut expr) = self.parse_expr_term(i)?;
+        // Omega Crazy Rust syntax omg what?!
+        while let Some((i2, _t, td @ (Plus | Minus))) = self.maybe_consume(i) {
+            i = i2;
+            let (i2, expr_inner) = self.parse_expr_term(i)?;
+            i = i2;
+            expr = if td == &Plus {
+                NumberExpr::Add(Box::new(expr), Box::new(expr_inner))
+            } else {
+                NumberExpr::Sub(Box::new(expr), Box::new(expr_inner))
+            };
+        }
+        Ok((i, expr))
     }
-    fn parse_string_expr(&self, mut i: usize) -> Result<(usize, StringExpr), Error> {
-        todo!()
+    fn parse_expr_term(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
+        let (mut i, mut expr) = self.parse_maybe_unary_chain(i)?;
+        // Omega Crazy Rust syntax omg what?!
+        while let Some((i2, _t, td @ (Times | Divide))) = self.maybe_consume(i) {
+            i = i2;
+            let (i2, expr_inner) = self.parse_maybe_unary_chain(i)?;
+            i = i2;
+            expr = if td == &Times {
+                NumberExpr::Mul(Box::new(expr), Box::new(expr_inner))
+            } else {
+                NumberExpr::Div(Box::new(expr), Box::new(expr_inner))
+            };
+        }
+        Ok((i, expr))
+    }
+    fn parse_maybe_unary_chain(&self, mut i: usize) -> Result<(usize, NumberExpr), Error> {
+        let mut unaries = Vec::new();
+        while let Some((i2, _t, td @ (Plus | Minus))) = self.maybe_consume(i) {
+            i = i2;
+            unaries.push(td);
+        }
+        let (i, mut expr) = self.parse_expr_grouping_or_literal(i)?;
+        // Now apply the unaries to the inner expr in last-first order (no more parsing)
+        for u in unaries {
+            let zero = NumberExpr::Literal(NumberChunk::new(0));
+            if u == &Plus {
+                expr = NumberExpr::Add(Box::new(zero), Box::new(expr));  // useless but fun
+            } else if u == &Minus {
+                expr = NumberExpr::Sub(Box::new(zero), Box::new(expr));  // not useless
+            }
+        }
+        Ok((i, expr))
+    }
+    fn parse_expr_grouping_or_literal(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
+        match self.must_consume_ex(i)? {
+            (i, _t, LPar) => {
+                let (i, ex) = self.parse_number_expr(i)?;
+                let i = self.expect_consume_t(i, RPar)?;
+                Ok((i, ex))
+            }
+            (i, _t, Number(n)) => Ok((i, NumberExpr::Literal(NumberChunk::new(*n)))),
+            (_, t, _) => ErrorCat::IllegalExpr.with(t.region).into(),
+        }
+    }
+
+    fn parse_string_expr(&self, i: usize) -> Result<(usize, StringExpr), Error> {
+        // TODO: this is a bit scuffed because (a .. b) .. c is not allowed
+        //  as it makes parsing it a pain. There exist solutions like type_expected arg.
+        let (mut i, mut se) = self.parse_string_expr_part(i)?;
+        while let Some((i2, _t, Concat_)) = self.maybe_consume(i) {
+            i = i2;
+            let (i2, se_inner) = self.parse_string_expr_part(i)?;
+            i = i2;
+            se = StringExpr::Concat(Box::new(se), Box::new(se_inner));
+        }
+        Ok((i, se))
+    }
+    fn parse_string_expr_part(&self, i: usize) -> Result<(usize, StringExpr), Error> {
+        let (i2, ident) = self.must_consume(i)?;
+        if let Str(value) = &ident.data {
+            Ok((i2, StringExpr::String(StringChunk::new(value.clone()))))
+        } else {
+            let (i, ne) = self.parse_number_expr(i)?;
+            Ok((i, StringExpr::Number(ne)))
+        }
     }
 
     fn must_consume(&self, i: usize) -> Result<(usize, &Token), Error> {
@@ -116,6 +217,9 @@ impl AstGen {
                     .unwrap_or(Region::new(0, 0)),
             )
             .into()
+    }
+    fn must_consume_ex(&self, i: usize) -> Result<(usize, &Token, &TokenData), Error> {
+        self.must_consume(i).map(|(i, t)| (i, t, &t.data))
     }
 
     fn expect_consume_f<F: FnOnce(&TokenData) -> bool>(
@@ -140,11 +244,32 @@ impl AstGen {
             .into()
     }
 
+    fn maybe_consume_f<F: FnOnce(&TokenData) -> bool>(
+        &self,
+        i: usize,
+        f: F,
+    ) -> Option<(usize, &Token, &TokenData)> {
+        if let Some(got) = self.get(i) {
+            if f(&got.data) {
+                return Some((i + 1, got, &got.data));
+            }
+        }
+        None
+    }
+    fn maybe_consume(&self, i: usize) -> Option<(usize, &Token, &TokenData)> {
+        if let Some(got) = self.get(i) {
+            return Some((i + 1, got, &got.data));
+        }
+        None
+    }
+
     fn expect_consume(&self, i: usize, expect: TokenData, e: ErrorCat) -> Result<usize, Error> {
         Ok(self.expect_consume_f(i, |d| d == &expect, e)?.0)
     }
     fn expect_consume_t(&self, i: usize, expect: TokenData) -> Result<usize, Error> {
-        Ok(self.expect_consume_f(i, |d| d == &expect, ErrorCat::ExpectedToken(expect.clone()))?.0)
+        Ok(self
+            .expect_consume_f(i, |d| d == &expect, ErrorCat::ExpectedToken(expect.clone()))?
+            .0)
     }
 
     fn get(&self, i: usize) -> Option<&Token> {
@@ -154,11 +279,3 @@ impl AstGen {
         self.get(i).is_none()
     }
 }
-
-// impl<'a> Index<usize> for AstGen {
-//     type Output = Option<&'a Token>;
-
-//     fn index(&self, index: usize) -> &Self::Output {
-//         self.tokens.get(index)
-//     }
-// }

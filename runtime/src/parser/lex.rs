@@ -10,18 +10,28 @@ pub struct Token {
 }
 #[derive(Debug, Clone, PartialEq)]
 pub enum TokenData {
-    Number(u64),
+    Number(i64),
     Str(String),
     Ident(String), // including keywords such as `if`
+    // NOT Newline,
     LPar,
     RPar,
     LBrace,
     RBrace,
+    Assign,
+    // operators
     Plus,
     Minus,
     Times,
     Divide,
-    Equals,
+    Concat_,
+    // comparisons
+    Eq,
+    Neq,
+    Lt,
+    Gt,
+    Le,
+    Ge,
 }
 impl TokenData {
     fn from_impl(d: lex_impl::TokenData) -> Option<Self> {
@@ -31,20 +41,30 @@ impl TokenData {
 impl From<lex_impl::TokenData> for Option<TokenData> {
     fn from(value: lex_impl::TokenData) -> Self {
         use lex_impl::TokenData as ITokenData;
+        // ugh, yuck!
         match value {
             ITokenData::Number(n) => Some(TokenData::Number(n)),
             ITokenData::Str(s) => Some(TokenData::Str(s)),
             ITokenData::Ident(s) => Some(TokenData::Ident(s)),
-            ITokenData::Newline => None, // !!!
+            ITokenData::Newline => None, // !!! Remove from output !!!
             ITokenData::LPar => Some(TokenData::LPar),
             ITokenData::RPar => Some(TokenData::RPar),
             ITokenData::LBrace => Some(TokenData::LBrace),
             ITokenData::RBrace => Some(TokenData::RBrace),
+            ITokenData::Assign => Some(TokenData::Assign),
+            // operators
             ITokenData::Plus => Some(TokenData::Plus),
             ITokenData::Minus => Some(TokenData::Minus),
             ITokenData::Times => Some(TokenData::Times),
             ITokenData::Divide => Some(TokenData::Divide),
-            ITokenData::Equals => Some(TokenData::Equals),
+            ITokenData::Concat_ => Some(TokenData::Concat_),
+            // comparisons
+            ITokenData::Eq => Some(TokenData::Eq),
+            ITokenData::Neq => Some(TokenData::Neq),
+            ITokenData::Lt => Some(TokenData::Lt),
+            ITokenData::Gt => Some(TokenData::Gt),
+            ITokenData::Le => Some(TokenData::Le),
+            ITokenData::Ge => Some(TokenData::Ge),
         }
     }
 }
@@ -83,7 +103,7 @@ mod lex_impl {
 
     #[derive(Debug, Clone, PartialEq)]
     pub enum TokenData {
-        Number(u64),
+        Number(i64),
         Str(String),
         Ident(String), // including keywords such as `if`
         Newline,
@@ -91,11 +111,20 @@ mod lex_impl {
         RPar,
         LBrace,
         RBrace,
+        Assign,
+        // operators
         Plus,
         Minus,
         Times,
         Divide,
-        Equals
+        Concat_,
+        // comparisons
+        Eq,
+        Neq,
+        Lt,
+        Gt,
+        Le,
+        Ge,
     }
     impl TokenData {
         pub fn with(self, region: Region) -> Token {
@@ -136,8 +165,10 @@ mod lex_impl {
             while !self.eof(i) {
                 // TODO: bug inf-loop detection
                 let c = self[i];
-                // TODO: some sort of maximal munch for operators?
-                if let Some(i_new) = self.t_single_char_token(i) {
+                // TODO: proper automatic maximal munch for operators?
+                if let Some(i_new) = self.t_double_char_token(i) {
+                    i = i_new;
+                } else if let Some(i_new) = self.t_single_char_token(i) {
                     i = i_new;
                 } else if c == '#' {
                     i = self.t_skip_line_comment(i);
@@ -155,6 +186,21 @@ mod lex_impl {
             return Result::Ok(self.tokens);
         }
 
+        // ! NOTE: Horrendously ugly duplication. REFACTOR: general maximal munch
+        pub fn t_double_char_token(&mut self, i: usize) -> Option<usize> {
+            let tc_map = HashMap::from([
+                ("==", TokenData::Eq),
+                ("!=", TokenData::Neq),
+                (">=", TokenData::Ge),
+                ("<=", TokenData::Le),
+                ("..", TokenData::Concat_),
+            ].map(|(a, b)| (a.chars().collect::<Box<[char]>>(), b)));
+            tc_map
+                .get([self[i], self[i+1]].as_slice())
+                .cloned()
+                .map(|v| self.add_token(v.with(Region::new(i, i + 2))))
+        }
+
         pub fn t_single_char_token(&mut self, i: usize) -> Option<usize> {
             let tc_map = HashMap::from([
                 ('(', TokenData::LPar),
@@ -166,7 +212,9 @@ mod lex_impl {
                 ('-', TokenData::Minus),
                 ('*', TokenData::Times),
                 ('/', TokenData::Divide),
-                ('=', TokenData::Equals),
+                ('=', TokenData::Assign),
+                ('<', TokenData::Lt),
+                ('>', TokenData::Gt),
             ]);
             tc_map
                 .get(&self[i])
