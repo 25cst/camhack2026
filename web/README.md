@@ -1,0 +1,49 @@
+# web
+
+Static problem site: problem list, problem workspace (statement / editor /
+test cases), and a runner that executes code in a Web Worker.
+
+```sh
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # static site in dist/ (BASE_PATH=/sub/path/ for sub-path hosting)
+npm run lint
+```
+
+## Layout
+
+```
+problems/<slug>/          problem content: markdown + tests (see problems/README.md)
+src/
+  problems/               loads problems/ at build time
+  pages/                  problem list, problem workspace
+  workspace/              workspace panels (nav, description, code, console tabs)
+  editor/
+    CodeEditor.tsx        CodeMirror 6 wrapper (diagnostics → red squiggles)
+    theme.ts              dark theme + syntax colours
+    language/definition.ts  keywords and completion rules (placeholder syntax)
+  runner/
+    protocol.ts           page ⇄ worker messages
+    runner.ts             fresh worker per run, per-case time limit, cancel
+    worker.ts             compile → run each case → judge; logs fetch() for the Network tab
+    engines/wasm.ts       the real runtime goes here (stub until wasm-pack output exists)
+    engines/mock.ts       fake engine for UI work
+```
+
+## Running code
+
+Run is wired end to end, but the real engine (`engines/wasm.ts`) reports
+"Runtime Unavailable" until the Rust runtime is compiled to wasm.
+
+Add `?engine=mock` to a problem URL to use the fake engine. It echoes the
+input messages through `fetch`, so Echo passes and the others fail, and
+these words in the code trigger the other paths:
+
+| Word           | Result                                  |
+|----------------|-----------------------------------------|
+| `TODO`         | warning squiggle                        |
+| `SYNTAX_ERROR` | Compile Error + error squiggle          |
+| `PANIC`        | Runtime Error                           |
+| `LOOP`         | infinite loop → Time Limit Exceeded     |
+
+Shortcut: Ctrl/⌘ + Enter or Ctrl/⌘ + ' runs the code.

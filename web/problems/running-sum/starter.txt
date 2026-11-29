@@ -1,0 +1,7 @@
+on_start {
+    STORE 0
+}
+
+on_message {
+
+}
