@@ -33,6 +33,7 @@ pub enum NumberExpr {
     Sub(Box<NumberExpr>, Box<NumberExpr>),
     Mul(Box<NumberExpr>, Box<NumberExpr>),
     Div(Box<NumberExpr>, Box<NumberExpr>),
+    Mod(Box<NumberExpr>, Box<NumberExpr>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
