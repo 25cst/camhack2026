@@ -18,22 +18,31 @@ network reorders messages. Short reference tables are in `README.md`.
 Most programs share one skeleton, so it's worth understanding once:
 
 ```
-on_message:
-    reg = recv() * MSG + reg      // 1. merge: message on top, state below
+on_message {
+    reg = recv * 1000000 + reg            # 1. merge: message on top, state below
     if <message isn't for us> {
-        send(ECHO .. MSGV)        // 2. put it back on the wire
-        reg = reg & STATE         // 3. drop the message, keep the state
+        send ECHO .. reg / 1000000        # 2. put it back on the wire
+        reg = reg - reg / 1000000 * 1000000   # 3. drop the message, keep the state
     } else {
-        ...                       // 4. update: sends first, then rebuild reg
+        ...                               # 4. update: sends first, then rebuild reg
     }
+}
 ```
 
-- **Merge.** `recv()` consumes its value and there is only one register.
+- **Merge.** `recv` consumes its value and there is only one register.
   The only way to see the state and the message at the same time is to
-  pack them into one word. `MSG` is a power of two above every state bit.
-- **Field views.** `const J = reg / JPOS & 255` reads a field. The const
-  is a textual macro, so `J` always means "the J bits of whatever reg
-  holds right now". Inside one statement that's the merged word.
+  pack them into one word, with the message multiplied above every state
+  digit.
+- **Decimal fields.** There's no `const` and no `&`, so every field read
+  is spelled out in full: digits `a..b` of reg are
+  `reg / 10^a - reg / 10^(b+1) * 10^(b-a+1)`. Fields are packed in
+  decimal so those constants can be read at a glance (`reg / 1000 -
+  reg / 100000 * 100` is "digits 3..4"), and each program's header
+  lists its fields. Each read evaluates against whatever reg holds right
+  now, so inside one statement that's the merged word.
+- **No comparisons yet.** `if a - b` means `a != b`; swap the branches
+  for `==`. For `|a - b| < K`, `a > b` is `(a - b + K - 1) / K`. `x mod m`
+  is `x - x / m * m`.
 - **Statement order.** Every send that depends on the message must come
   before the `reg = ...` that discards it.
 - **Halting.** The program stops when nothing is in flight, so "halt"
@@ -53,9 +62,10 @@ iteration.
 
 **State.** None between messages. `reg` only holds the current `n`.
 
-**Stopping.** The echo value is `(reg + 1) * (reg < 100)`. That's a
-branchless select which becomes `0` after 100, and `0` means stop. The
-whole body sits inside `if reg > 0` because there's no `return`. The
+**Stopping.** The echo value is `(reg + 1) * ((227 - reg) / 128)`, which
+is `(reg + 1) * (reg < 100)` spelled without `<`. That's a branchless
+select which becomes `0` after 100, and `0` means stop. The whole body
+sits inside `if reg` because there's no `return`. The
 first version lacked that guard, and since `0 mod 15 == 0` it printed
 FizzBuzz forever.
 
@@ -65,7 +75,7 @@ FizzBuzz forever.
 
 ### `bubble_sort.echo`
 
-**Idea.** The array lives on the wire as cells `index * 65536 + value`,
+**Idea.** The array lives on the wire as cells `index * 1000 + value`,
 bouncing off the echo server. A pass carries the running maximum in the
 register and walks positions `0, 1, ..., END`. At each position it waits
 for that cell, drops the smaller of (held, cell) back into slot `J - 1`,
@@ -78,17 +88,21 @@ so the tag is the only reliable address.
 
 **Register layout:**
 
-| bits    | field     | meaning                        |
+| digits  | field     | meaning                        |
 | ------- | --------- | ------------------------------ |
-| 0..15   | `HELD`    | value in hand                  |
-| 16..23  | `J`       | index being waited for         |
-| 24..31  | `END`     | last unsorted index            |
-| 32      | `HOLDING` | `HELD` is valid                |
-| 33      | `MODE`    | 0 = sorting, 1 = printing      |
-| 34..    | message   | only during `on_message`       |
+| 0..2    | `HELD`    | value in hand                  |
+| 3..4    | `J`       | index being waited for         |
+| 5..6    | `END`     | last unsorted index            |
+| 7       | `HOLDING` | `HELD` is valid                |
+| 8       | `MODE`    | 0 = sorting, 1 = printing      |
+| 9..     | message   | only during `on_message`       |
+
+The min/max step branches on `VAL < HELD` instead of the old branchless
+select, because each field read is now a long expression and a select
+repeats them.
 
 **Printing in order.** Two prints in flight can come back swapped. After
-printing cell `k` the program waits for tag `255`, a tag no cell uses.
+printing cell `k` the program waits for tag `99`, a tag no cell uses.
 The print's reply is exactly that tag, carrying `k + 1` as its value, so
 the ack both unblocks the program and tells it which cell to print next.
 Cells are consumed as they're printed, so the wire empties and the
@@ -105,11 +119,11 @@ so the total is O(n³) requests.
 
 **Idea.** Fibonacci with no network memory. `climb` invokes itself as its
 last statement. The executor pushes the body onto its own stack, so this
-is a loop that uses constant space. State `(A, B, K)` is three 24/24/16-bit
-fields, and one step is
-`reg = B + (A + B) * BPOS + (K - 1) * KPOS`.
+is a loop that uses constant space. State `(A, B, K)` is three fields of
+8, 8 and 2 decimal digits, and one step is
+`reg = B + (A + B) * 10^8 + (K - 1) * 10^16`.
 
-**Limits.** `B < 2^24` means `n <= 35`.
+**Limits.** `B < 10^8` means `n <= 38`.
 
 **Cost.** One request, the print.
 
@@ -118,7 +132,7 @@ fields, and one step is
 **Idea.** The standard "reverse half the digits" loop, done in the
 register. `X` (remaining digits) and `REV` (reversed half) are packed. A
 loop step moves the last digit of `X` onto `REV`:
-`reg = (REV * 10 + LAST) * REVPOS + X / 10`, where
+`reg = (REV * 10 + LAST) * 10^9 + X / 10`, where
 `LAST = X - X / 10 * 10` stands in for the missing `%`. Stop when
 `X <= REV`. It's a palindrome if `X == REV` (even length) or
 `X == REV / 10` (odd length).
@@ -129,18 +143,17 @@ itself), are rejected up front.
 ### `leetcode/0136_single_number.echo`
 
 **Idea.** XOR all the values. XOR is commutative, so arrival order is
-irrelevant and the inputs need no tags. One statement does everything:
+irrelevant and the inputs need no tags. With `^` this was one statement,
+`reg = (reg + COUNT) ^ recv()`. The parser has no `^`, so the program
+does XOR by hand. XOR is addition without carries, so it keeps a
+two-digit counter per bit, adds each value's bits to them, and at the
+end reads each counter's parity. Counters sit at even multiples of 100,
+so "counter k is odd" is just bit 0 of `reg / 100^k`.
 
-```
-reg = (reg + COUNT) ^ recv()
-```
+**Limits.** Values below 16 (four counters), at most 99 of them.
 
-The counter sits at bit 32 and the values in bits 0..31, so `+ COUNT` and
-`^ x` touch disjoint bits. When the count reaches `N`, print the low
-bits.
-
-**The print reply.** It comes back as `0`. XOR with 0 changes nothing,
-and the count is now `N + 1`, so the reply is absorbed for free.
+**The print reply.** It comes back as `0`, which adds no bits, and the
+count is now `N + 1`, so the reply is absorbed for free.
 
 ### `leetcode/0169_majority_element.echo`
 
@@ -151,7 +164,7 @@ survives regardless of order, so again no tags are needed. This program
 uses the merge pattern, because the update must compare the candidate
 with the message.
 
-**Layout.** `CAND` 0..15, `CNT` 16..31, `SEEN` 32..39, message at 2^40.
+**Layout.** `CAND` digits 0..2, `CNT` 3..5, `SEEN` 6..7, message at 10^8.
 
 ### `leetcode/0121_best_time_to_buy_and_sell_stock.echo`
 
@@ -165,17 +178,19 @@ MINP = min(MINP, P)
 I    = I + 1
 ```
 
-Both updates are branchless selects inside one `reg = ...`.
+Each update is an `if` that adds the difference to its field, so the
+message stays merged until the final `reg = ...` drops it and bumps `I`.
 
 **The print reply.** It's addressed to the program's future self. After
 day `N - 1` the program waits for tag `N`, and the reply is
-`N * CELL + 0`, so it's consumed instead of circulating forever. Without
+`N * 1000 + 0`, so it's consumed instead of circulating forever. Without
 this the reply's tag would never match and it would bounce indefinitely.
 
 ### `leetcode/0020_valid_parentheses.echo`
 
-**Idea.** A stack of brackets fits in the register as base-4 digits:
-`push c` is `s * 4 + c`, `top` is `s & 3`, and `pop` is `s / 4`. Openers
+**Idea.** A stack of brackets fits in the register as decimal digits:
+`push c` is `s * 10 + c`, `top` is `s - s / 10 * 10`, and `pop` is
+`s / 10`. Openers
 are 1..3 and closers 5..7, so `closer - 4` is its matching opener. Digits
 are never 0, so an empty stack (`s == 0`) can't match any closer. That
 case needs no separate check.
@@ -186,7 +201,7 @@ case needs no separate check.
 swallows every remaining message, so the wire drains and the program
 halts. At the end it prints `STACK == 0`.
 
-**Limits.** 16 levels of nesting. Deeper stacks overflow into `I`.
+**Limits.** 9 levels of nesting. Deeper stacks overflow into `I`.
 
 ---
 
@@ -202,7 +217,7 @@ in no particular order. Each pass is the sieve step for one prime `P`:
 3. track the smallest survivor.
 
 That survivor is the next prime. It's printed and becomes the next `P`.
-The first pass uses `P = 2047`, which divides nothing, purely to find
+The first pass uses `P = 999`, which divides nothing, purely to find
 the minimum (2).
 
 **Why the epoch bit.** The obvious version counts "process `LEFT`
@@ -227,11 +242,8 @@ every prime, so the next pass deletes it without special-casing.
 **Idea.** Every message in flight is a thread with its own state
 `(START, STEPS, CUR)`. `on_message` is the scheduler: whichever thread
 the network delivers runs one step and yields by re-sending itself. The
-step is branchless:
-
-```
-next = ODD * (3 * CUR + 1) + (1 - ODD) * (CUR / 2)
-```
+step is `3 * CUR + 1` or `CUR / 2`, chosen by an `if` on the message's
+parity (`10^4` is even, so the whole message is odd iff `CUR` is).
 
 The register is the only shared memory: the best `(steps, start)` so far
 and the number of live threads.
@@ -240,8 +252,12 @@ and the number of live threads.
 only on the fold over finished threads. That fold is a max with a
 tie-break on smaller start, which is commutative.
 
-**Limits.** N = 300 so the message fits in 31 bits. The peak value
-reached is 13120.
+**Limits.** N = 100, so the answer is 97 with 118 steps and the peak
+value reached is 9232. With decimal fields the message needs 9 digits
+and the state 7. N = 300 would need 20 digits, which is more than an i64
+holds.
+
+**Cost.** About 3200 requests.
 
 ---
 
@@ -290,6 +306,12 @@ C - R * SPACE - (digit + 1) * L + new_rank * SPACE
 lands it at `s0 + C + new_rank * SPACE`. The next pass is released in
 sorted order, `SPACE` ms apart, in an `N * SPACE` window again.
 
+**Digit rotation.** Rather than tracking `10^PASS` and dividing by it,
+the compaction hop rotates each value's three digits right
+(`abc -> cab -> bca`), so the current digit is always the last one,
+`VAL - VAL / 10 * 10`. The final pass rotates once more as it prints,
+which restores `abc`.
+
 **Cost.** Two requests per element per pass, with no lookups and no
 busy loops. That's 56 requests for 8 elements over 3 passes. The bubble
 sort used 284 for the same `n`.
@@ -309,7 +331,9 @@ N * SPACE < L        10 * L + N * SPACE < C < 1000
 **Idea.** Dijkstra where the network is the priority queue. An edge of
 weight `w` is a ping of `w * UNIT`. A node fires on its first arrival,
 sends along all its out-edges, and marks itself visited. Later arrivals
-are dropped. The graph is code: one branch per node in `relax()`.
+are dropped. The graph is code: one branch per node in `relax`. Without
+`else if`, the branch table is a run of independent
+`if BIT - k { } else { ... }` statements, exactly one of which fires.
 
 **Robustness.** Messages carry their distance, so the answer doesn't
 come from measuring time. Ping only decides which path arrives first,
@@ -351,8 +375,16 @@ the counter, prints it, and schedules its own *expiry*: a message that
 decrements the counter `W` later. The window lives on the network.
 
 **Ties.** The window `[t - W, t]` is inclusive, so an expiry landing on
-the same instant as a new call must arrive after it. Times are doubled
-and expiries sleep `2W + 1`. This tolerates less than 0.5 ms of jitter.
+the same instant as a new call must arrive after it. The program uses a
+100-unit window with 9 ms units, and expiries sleep `100 units + 4 ms`,
+leaving about 4 ms of slack on each side of the boundary call.
+
+An earlier version doubled the times (2 ms units, expiry `2W + 1`). It
+failed 6 runs out of 8 against a local mock farm. The expiry takes two
+hops (call, then expiry) and has to beat a call that takes one, so each
+hop's ~1 ms of overhead counts against a 1 ms margin. With a 999 ms farm,
+the slack you can buy is limited to about 999 ms divided by the span of
+the test.
 
 ---
 
@@ -385,7 +417,7 @@ grid: cell `(i, j)` has edges
 The first arrival at `(m, n)` is the edit distance. Strings up to about
 6x6 fit a 49-bit visited mask. For LCS, keep only the insert/delete edges
 and free diagonals, then `LCS = (m + n - dist) / 2`. A code generator
-that emits the `flood()` branch table would make this practical.
+that emits the `flood` branch table would make this practical.
 
 ### Parallel Courses III (LeetCode 2050): last arrival = max
 
@@ -407,10 +439,10 @@ slot comes by.
 Bubble sort on a drum is a single rotation per pass:
 
 ```
-// on arrival of slot j (the j-th since the marker), holding `held`:
-send(PING .. 9000 + P - SPACE .. ECHO .. min(held, cur))  // lands in slot j - 1
-held = max(held, cur)
-// at slot END: send(PING .. 9000 + P .. ECHO .. held)      // stays in slot END
+# pseudocode: on arrival of slot j (the j-th since the marker), holding HELD
+send PING .. 9000 + P - SPACE .. ECHO .. min(HELD, CUR)   # lands in slot j - 1
+HELD = max(HELD, CUR)
+# at slot END:  send PING .. 9000 + P .. ECHO .. HELD     # stays in slot END
 ```
 
 The ping farm keeps the drum aligned. Sending with `P - SPACE` instead

@@ -1,57 +1,55 @@
-// LeetCode 1094: Car Pooling, as a discrete-event simulation
-//
-// The network is the event queue. Each pickup and dropoff is sent through
-// a ping proportional to its location, so events arrive in the order the
-// car would meet them. The register is just the car: current load and
-// how many events it has seen.
-//
-// Ties: at the same location, passengers get off before others get on.
-// Dropoffs at x sleep 2x units and pickups 2x + 1, so a dropoff always
-// wins the race by one UNIT.
-//
-// trips = [[2, 1, 5], [3, 3, 7]]   capacity 4 -> false, capacity 5 -> true
-//
-// message:  bits 0..7 P (passengers), bit 8 PICKUP
-// state:    bits 0..15 LOAD, 16..23 SEEN, bit 24 DONE; message at 2^25
+# LeetCode 1094: Car Pooling, as a discrete-event simulation
+#
+# The network is the event queue. Each pickup and dropoff is sent through
+# a ping proportional to its location, so events arrive in the order the
+# car would meet them. The register is just the car: current load and
+# how many events it has seen.
+#
+# Ties: at the same location, passengers get off before others get on.
+# Dropoffs at x sleep 2x units and pickups 2x + 1, so a dropoff always
+# wins the race by one unit (10 ms; locations < 50).
+#
+# trips = [[2, 1, 5], [3, 3, 7]]   capacity 4 -> false, capacity 5 -> true
+#
+# message:  PICKUP * 1000 + passengers
+#
+#   digits 0..2   LOAD     reg - reg / 1000 * 1000
+#   digits 3..4   SEEN     reg / 1000 - reg / 10^5 * 100
+#   digit  5      DONE     reg / 10^5 - reg / 10^6 * 10
+#   digits 6..8   P        reg / 10^6 - reg / 10^9 * 1000
+#   digits 9..    PICKUP   reg / 10^9
+#
+# STATE (the message dropped) is reg - reg / 10^6 * 10^6.
 
-const PING  = "http://localhost:"
-const PRINT = "http://localhost:8080/print?s="
-const UNIT  = 10                  // ms per half-location; locations < 50
-const CAP   = 4
-const T     = 2                   // number of trips
+on_start {
+    send "http://localhost:" .. 9000 + (2 * 1 + 1) * 10 .. "/echo?n=" .. 1000 + 2
+    send "http://localhost:" .. 9000 + 2 * 5 * 10 .. "/echo?n=" .. 2
+    send "http://localhost:" .. 9000 + (2 * 3 + 1) * 10 .. "/echo?n=" .. 1000 + 3
+    send "http://localhost:" .. 9000 + 2 * 7 * 10 .. "/echo?n=" .. 3
+}
 
-const PICKUP  = 256
-const SEENPOS = 65536
-const DONEBIT = 16777216          // 2^24
-const MSG     = 33554432          // 2^25
-const STATE   = 33554431
-const LOAD    = reg & 65535
-const SEEN    = reg / SEENPOS & 255
-const DONE    = reg / DONEBIT & 1
-const P       = reg / MSG & 255
-const ISPICK  = reg / 8589934592 & 1          // 2^33
-
-on_start:
-    send(PING .. 9000 + (2 * 1 + 1) * UNIT .. "/echo?n=" .. PICKUP + 2)
-    send(PING .. 9000 + 2 * 5 * UNIT .. "/echo?n=" .. 2)
-    send(PING .. 9000 + (2 * 3 + 1) * UNIT .. "/echo?n=" .. PICKUP + 3)
-    send(PING .. 9000 + 2 * 7 * UNIT .. "/echo?n=" .. 3)
-
-on_message:
-    reg = recv() * MSG + reg
-    if DONE {
-        reg = reg & STATE
+on_message {
+    reg = recv * 1000000 + reg
+    if reg / 100000 - reg / 1000000 * 10 {
+        # DONE
+        reg = reg - reg / 1000000 * 1000000
     } else {
-        if ISPICK {
-            reg = (reg & STATE) + P + SEENPOS
+        if reg / 1000000000 {
+            reg = reg - reg / 1000000 * 1000000 + reg / 1000000 - reg / 1000000000 * 1000 + 1000
         } else {
-            reg = (reg & STATE) - P + SEENPOS
+            reg = reg - reg / 1000000 * 1000000 - (reg / 1000000 - reg / 1000000000 * 1000) + 1000
         }
-        if LOAD > CAP {
-            send(PRINT .. "false")
-            reg = DONEBIT
-        } else if SEEN == 2 * T {
-            send(PRINT .. "true")
-            reg = DONEBIT
+        # LOAD > CAP (4)
+        if (reg - reg / 1000 * 1000 - 4 + 999) / 1000 {
+            send "http://localhost:8080/print?s=false"
+            reg = 100000
+        } else {
+            # SEEN == 2 * trips
+            if reg / 1000 - 4 {
+            } else {
+                send "http://localhost:8080/print?s=true"
+                reg = 100000
+            }
         }
     }
+}

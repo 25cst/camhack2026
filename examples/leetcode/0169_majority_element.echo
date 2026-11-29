@@ -1,45 +1,40 @@
-// LeetCode 169: Majority Element (Boyer-Moore). [2,2,1,1,1,2,2] -> 2
-//
-// Boyer-Moore voting gives the right answer in any order, so no tags
-// are needed. The message is merged above the state so the update can
-// read the candidate and the new value together.
-//
-//   bits  0..15  CAND
-//   bits 16..31  CNT
-//   bits 32..39  SEEN
-//   bits 40..    X   message just received
+# LeetCode 169: Majority Element (Boyer-Moore). [2,2,1,1,1,2,2] -> 2
+#
+# Boyer-Moore voting gives the right answer in any order, so no tags
+# are needed. The message is merged above the state so the update can
+# read the candidate and the new value together.
+#
+#   digits 0..2  CAND    reg - reg / 1000 * 1000
+#   digits 3..5  CNT     reg / 1000 - reg / 10^6 * 1000
+#   digits 6..7  SEEN    reg / 10^6 - reg / 10^8 * 100
+#   digits 8..   X       reg / 10^8, the message just received
 
-const ECHO  = "http://localhost:8080/echo?n="
-const PRINT = "http://localhost:8080/print?s="
-const N     = 7
+on_start {
+    send "http://localhost:8080/echo?n=2"
+    send "http://localhost:8080/echo?n=2"
+    send "http://localhost:8080/echo?n=1"
+    send "http://localhost:8080/echo?n=1"
+    send "http://localhost:8080/echo?n=1"
+    send "http://localhost:8080/echo?n=2"
+    send "http://localhost:8080/echo?n=2"
+}
 
-const CNTPOS  = 65536             // 2^16
-const SEENPOS = 4294967296        // 2^32
-const MSG     = 1099511627776     // 2^40
-const STATE   = 1099511627775
-const CAND    = reg & 65535
-const CNT     = reg / CNTPOS & 65535
-const SEEN    = reg / SEENPOS & 255
-const X       = reg / MSG
-
-on_start:
-    send(ECHO .. 2)
-    send(ECHO .. 2)
-    send(ECHO .. 1)
-    send(ECHO .. 1)
-    send(ECHO .. 1)
-    send(ECHO .. 2)
-    send(ECHO .. 2)
-
-on_message:
-    reg = recv() * MSG + reg
-    if CNT == 0 {
-        reg = (SEEN + 1) * SEENPOS + 1 * CNTPOS + X
-    } else if CAND == X {
-        reg = (reg & STATE) + CNTPOS + SEENPOS
+on_message {
+    reg = recv * 100000000 + reg
+    if reg / 1000 - reg / 1000000 * 1000 {
+        if reg - reg / 1000 * 1000 - reg / 100000000 {
+            # X != CAND: CNT - 1
+            reg = reg - reg / 100000000 * 100000000 - 1000 + 1000000
+        } else {
+            # X == CAND: CNT + 1
+            reg = reg - reg / 100000000 * 100000000 + 1000 + 1000000
+        }
     } else {
-        reg = (reg & STATE) - CNTPOS + SEENPOS
+        # CNT == 0: X becomes the candidate
+        reg = (reg / 1000000 - reg / 100000000 * 100 + 1) * 1000000 + 1000 + reg / 100000000
     }
-    if SEEN == N {
-        send(PRINT .. CAND)
+    if reg / 1000000 - 7 {
+    } else {
+        send "http://localhost:8080/print?s=" .. reg - reg / 1000 * 1000
     }
+}

@@ -1,66 +1,91 @@
-// Longest Collatz chain below N, with every search running concurrently
-//
-// Each message in flight is a thread: (start, steps, current value)
-// packed into one number. on_message is the scheduler. It takes whichever
-// thread the network delivers, advances it one step, and sends it back
-// (a yield). The register is the only shared memory: the best result so
-// far, and how many threads are still alive.
-//
-// message:  bits 0..13 CUR, 14..21 STEPS, 22..30 START
-// state:    bits 0..7 BSTEPS, 8..16 BSTART, 17..25 LIVE, message at 2^26
+# Longest Collatz chain below N, with every search running concurrently
+#
+# Each message in flight is a thread: (start, steps, current value)
+# packed into one number. on_message is the scheduler. It takes whichever
+# thread the network delivers, advances it one step, and sends it back
+# (a yield). The register is the only shared memory: the best result so
+# far, and how many threads are still alive.
+#
+# N = 100 (97 takes 118 steps). N = 300 would need 20 decimal digits once
+# the message is merged into the state, and an i64 holds 18.
+#
+# message:  START * 10^7 + STEPS * 10^4 + CUR     (CUR peaks at 9232)
+#
+#   digits 0..2    BSTEPS  reg - reg / 1000 * 1000
+#   digits 3..4    BSTART  reg / 1000 - reg / 10^5 * 100
+#   digits 5..6    LIVE    reg / 10^5 - reg / 10^7 * 100
+#   digits 7..10   CUR     reg / 10^7 - reg / 10^11 * 10^4
+#   digits 11..13  STEPS   reg / 10^11 - reg / 10^14 * 1000
+#   digits 14..    START   reg / 10^14
+#
+# STATE (the message dropped) is reg - reg / 10^7 * 10^7, and the whole
+# message is reg / 10^7. 10^4 is even, so CUR is odd iff the message is.
 
-const ECHO  = "http://localhost:8080/echo?n="
-const PRINT = "http://localhost:8080/print?s="
-const N     = 300
-
-const STEPPOS   = 16384               // 2^14, inside a message
-const STARTPOS  = 4194304             // 2^22, inside a message
-const BSTARTPOS = 256                 // 2^8
-const LIVEPOS   = 131072              // 2^17
-const MSG       = 67108864            // 2^26
-const STATE     = 67108863
-const BSTEPS    = reg & 255
-const BSTART    = reg / BSTARTPOS & 511
-const LIVE      = reg / LIVEPOS & 511
-const MSGV      = reg / MSG
-const CUR       = reg / MSG & 16383
-const STEPS     = reg / 1099511627776 & 255     // 2^40
-const START     = reg / 281474976710656         // 2^48
-const ODD       = CUR & 1
-
-on_start:
+on_start {
     reg = 1
-    spawn()
+    invoke spawn
+}
 
-spawn:
-    send(ECHO .. reg * STARTPOS + reg)
-    if reg < N - 1 {
+spawn {
+    send "http://localhost:8080/echo?n=" .. reg * 10000000 + reg
+    if reg - 99 {
         reg = reg + 1
-        spawn()
+        invoke spawn
     } else {
-        reg = (N - 1) * LIVEPOS + 511 * BSTARTPOS
+        # LIVE = 99, BSTART = 99 ("none"), BSTEPS = 0
+        reg = 99 * 100000 + 99 * 1000
     }
+}
 
-on_message:
-    reg = recv() * MSG + reg
-    // once LIVE hits 0 the only message left is the print reply: drop it
-    if LIVE {
-        if CUR == 1 {
-            finish()
+on_message {
+    reg = recv * 10000000 + reg
+    # once LIVE hits 0 the only message left is the print reply: drop it
+    if reg / 100000 - reg / 10000000 * 100 {
+        if reg / 10000000 - reg / 100000000000 * 10000 - 1 {
+            # one step: odd -> 3x + 1, even -> x / 2. STEPS + 1 is + 10^4
+            if reg / 10000000 - reg / 20000000 * 2 {
+                send "http://localhost:8080/echo?n="
+                    .. reg / 10000000 + 2 * (reg / 10000000 - reg / 100000000000 * 10000) + 1 + 10000
+            } else {
+                send "http://localhost:8080/echo?n="
+                    .. reg / 10000000 - (reg / 10000000 - reg / 100000000000 * 10000)
+                     + (reg / 10000000 - reg / 100000000000 * 10000) / 2 + 10000
+            }
+            reg = reg - reg / 10000000 * 10000000
         } else {
-            // one step, branchless: odd -> 3x + 1, even -> x / 2
-            send(ECHO .. MSGV - CUR + ODD * (3 * CUR + 1) + (1 - ODD) * (CUR / 2) + STEPPOS)
-            reg = reg & STATE
+            invoke finish
+        }
+    } else {
+        reg = reg - reg / 10000000 * 10000000
+    }
+}
+
+finish {
+    # thread exits: fold its result into the shared best (ties -> smaller start)
+    # STEPS - BSTEPS is in -999..999, so "> 0" is (d + 999) / 1000
+    if (reg / 100000000000 - reg / 100000000000000 * 1000 - (reg - reg / 1000 * 1000) + 999) / 1000 {
+        invoke take
+    } else {
+        if reg / 100000000000 - reg / 100000000000000 * 1000 - (reg - reg / 1000 * 1000) {
+        } else {
+            # START < BSTART
+            if (reg / 1000 - reg / 100000 * 100 - reg / 100000000000000 + 99) / 100 {
+                invoke take
+            }
         }
     }
-
-finish:
-    // thread exits: fold its result into the shared best (ties -> smaller start)
-    if (STEPS > BSTEPS) | ((STEPS == BSTEPS) & (START < BSTART)) {
-        reg = (reg & STATE) - BSTEPS - BSTART * BSTARTPOS + STEPS + START * BSTARTPOS - LIVEPOS
+    # LIVE - 1, drop the message
+    reg = reg - reg / 10000000 * 10000000 - 100000
+    if reg / 100000 {
     } else {
-        reg = (reg & STATE) - LIVEPOS
+        send "http://localhost:8080/print?s=" .. reg / 1000 - reg / 100000 * 100
+            .. "_takes_" .. reg - reg / 1000 * 1000 .. "_steps"
     }
-    if LIVE == 0 {
-        send(PRINT .. BSTART .. "_takes_" .. BSTEPS .. "_steps")
-    }
+}
+
+take {
+    # BSTEPS = STEPS, BSTART = START
+    reg = reg - (reg - reg / 1000 * 1000) - (reg / 1000 - reg / 100000 * 100) * 1000
+        + reg / 100000000000 - reg / 100000000000000 * 1000
+        + reg / 100000000000000 * 1000
+}

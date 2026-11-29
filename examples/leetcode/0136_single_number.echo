@@ -1,26 +1,45 @@
-// LeetCode 136: Single Number. [4, 1, 2, 1, 2] -> 4
-//
-// XOR doesn't care about order, so the inputs can arrive in any order and
-// need no tags. A counter lives in the high bits; `+ COUNT` and `^ x`
-// touch disjoint bits, so one statement updates both fields.
-// (Assumes 0 <= x < 2^32.)
+# LeetCode 136: Single Number. [4, 1, 2, 1, 2] -> 4
+#
+# The order doesn't matter, so the inputs can arrive in any order and
+# need no tags. The usual answer is to XOR everything, but there's no ^,
+# so this does XOR by hand: XOR is addition without carries, so count
+# how often each bit is set and keep each count's parity.
+#
+# Each bit gets its own two-digit counter, so values must be < 16 and
+# there can be at most 99 of them:
+#
+#   digits 0..1  bit 0 count     digits 4..5  bit 2 count
+#   digits 2..3  bit 1 count     digits 6..7  bit 3 count
+#   digits 8..9  SEEN            digits 10..  the message just received
+#
+# Bit k of x is x / 2^k - x / 2^(k+1) * 2. Counter fields sit at even
+# multiples of 100, so "count k is odd" is just bit 0 of reg / 100^k.
 
-const ECHO  = "http://localhost:8080/echo?n="
-const PRINT = "http://localhost:8080/print?s="
-const N     = 5
-const COUNT = 4294967296          // 2^32
+on_start {
+    send "http://localhost:8080/echo?n=4"
+    send "http://localhost:8080/echo?n=1"
+    send "http://localhost:8080/echo?n=2"
+    send "http://localhost:8080/echo?n=1"
+    send "http://localhost:8080/echo?n=2"
+}
 
-on_start:
-    send(ECHO .. 4)
-    send(ECHO .. 1)
-    send(ECHO .. 2)
-    send(ECHO .. 1)
-    send(ECHO .. 2)
-
-on_message:
-    reg = (reg + COUNT) ^ recv()
-    if reg / COUNT == N {
-        // the print reply (0) arrives later as message N + 1: XOR with 0
-        // is a no-op and the count is past N, so it's harmlessly absorbed
-        send(PRINT .. (reg & 4294967295) .. "&n=0")
+on_message {
+    reg = recv * 10000000000 + reg
+    # drop the message, SEEN + 1, and add each of its bits to its counter
+    reg = reg - reg / 10000000000 * 10000000000 + 100000000
+        + (reg / 10000000000 - reg / 20000000000 * 2)
+        + (reg / 20000000000 - reg / 40000000000 * 2) * 100
+        + (reg / 40000000000 - reg / 80000000000 * 2) * 10000
+        + (reg / 80000000000 - reg / 160000000000 * 2) * 1000000
+    if reg / 100000000 - 5 {
+    } else {
+        # the print reply (0) arrives later as message 6: it adds no bits
+        # and SEEN is past 5, so it's harmlessly absorbed
+        send "http://localhost:8080/print?s="
+            .. (reg - reg / 2 * 2)
+             + (reg / 100 - reg / 200 * 2) * 2
+             + (reg / 10000 - reg / 20000 * 2) * 4
+             + (reg / 1000000 - reg / 2000000 * 2) * 8
+            .. "&n=0"
     }
+}

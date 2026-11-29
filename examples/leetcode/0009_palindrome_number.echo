@@ -1,35 +1,50 @@
-// LeetCode 9: Palindrome Number. 1221 -> true
-//
-// Reverse half the digits in a register loop: X shrinks, REV grows, both
-// packed into one word. There is no %, so x mod 10 is x - x / 10 * 10.
-//
-//   bits  0..30  X    remaining digits
-//   bits 31..    REV  reversed low half
+# LeetCode 9: Palindrome Number. 1221 -> true
+#
+# Reverse half the digits in a register loop: X shrinks, REV grows, both
+# packed into one word. There is no %, so x mod 10 is x - x / 10 * 10.
+#
+#   digits 0..8   X    remaining digits    reg - reg / 10^9 * 10^9
+#   digits 9..    REV  reversed low half   reg / 10^9
+#
+# Comparisons are spelled with division. For |a - b| < 10^9,
+#   a > b   is   (a - b + 999999999) / 1000000000
 
-const PRINT = "http://localhost:8080/print?s="
-
-const REVPOS = 2147483648         // 2^31
-const X      = reg & 2147483647
-const REV    = reg / REVPOS
-const LAST   = X - X / 10 * 10
-
-on_start:
+on_start {
     reg = 1221
-    if reg < 0 {
-        send(PRINT .. "false")
-    } else if (LAST == 0) & (X > 0) {
-        // 10, 120, ... can't be palindromes, and break the half trick
-        send(PRINT .. "false")
+    if (999999999 - reg) / 1000000000 {
+        # reg < 0
+        send "http://localhost:8080/print?s=false"
     } else {
-        half()
+        if reg - reg / 10 * 10 {
+            invoke half
+        } else {
+            # 10, 120, ... can't be palindromes, and break the half trick
+            if reg {
+                send "http://localhost:8080/print?s=false"
+            } else {
+                invoke half
+            }
+        }
     }
+}
 
-half:
-    if X > REV {
-        reg = (REV * 10 + LAST) * REVPOS + X / 10
-        half()
-    } else if (X == REV) | (X == REV / 10) {
-        send(PRINT .. "true")
+half {
+    # X > REV
+    if (reg - reg / 1000000000 * 1000000000 - reg / 1000000000 + 999999999) / 1000000000 {
+        # REV = REV * 10 + X mod 10, X = X / 10
+        reg = (reg / 1000000000 * 10 + reg - reg / 10 * 10) * 1000000000
+            + (reg - reg / 1000000000 * 1000000000) / 10
+        invoke half
     } else {
-        send(PRINT .. "false")
+        # X == REV, or X == REV / 10 for odd lengths
+        if reg - reg / 1000000000 * 1000000000 - reg / 1000000000 {
+            if reg - reg / 1000000000 * 1000000000 - reg / 10000000000 {
+                send "http://localhost:8080/print?s=false"
+            } else {
+                send "http://localhost:8080/print?s=true"
+            }
+        } else {
+            send "http://localhost:8080/print?s=true"
+        }
     }
+}

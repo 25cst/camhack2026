@@ -1,38 +1,44 @@
-// LeetCode 933: Number of Recent Calls
-//
-// ping(t) returns how many calls happened in [t - 3000, t]. Each call
-// schedules its own expiry: a message that decrements the counter when
-// it falls out of the window. The network holds the sliding window, and
-// the register is a single counter. No queue of timestamps is needed.
-//
-// Scaled to fit the farm: window 300 instead of 3000, calls at
-// t = 1, 100, 301, 302 -> 1 2 3 3. Times are doubled so an expiry
-// landing on the same instant as a call (call at 1, window edge at 301)
-// arrives just after it, because the window is inclusive.
-//
-// message (above 2^16): 1 = call, 2 = expiry, 0 = print reply
-// state:   counter in the low 16 bits
+# LeetCode 933: Number of Recent Calls
+#
+# ping(t) returns how many calls happened in [t - 3000, t]. Each call
+# schedules its own expiry: a message that decrements the counter when
+# it falls out of the window. The network holds the sliding window, and
+# the register is a single counter. No queue of timestamps is needed.
+#
+# Scaled to fit the farm: window 100 instead of 3000, one time unit is
+# 9 ms, calls at t = 1, 33, 101, 102 -> 1 2 3 3. The window is
+# inclusive, so an expiry has to land just after t + 100, not on it:
+# expiries sleep 100 units + 4 ms. That leaves ~4 ms of slack on either
+# side of the call at 101, which is about as much as a 999 ms farm can
+# give. (Doubling the times instead, as an earlier version did, left
+# 1-2 ms and lost the race to per-hop overhead most of the time.)
+#
+# message: 1 = call, 2 = expiry, 0 = print reply
+#
+#   digits 0..2  counter   reg - reg / 1000 * 1000
+#   digits 3..   message   reg / 1000
 
-const PING  = "http://localhost:"
-const ECHO  = "/echo?n="
-const PRINT = "http://localhost:8080/print?s="
-const W     = 300
+on_start {
+    # calls arriving from "outside" at t = 1, 33, 101, 102
+    send "http://localhost:" .. 9000 + 1 * 9 .. "/echo?n=1"
+    send "http://localhost:" .. 9000 + 33 * 9 .. "/echo?n=1"
+    send "http://localhost:" .. 9000 + 101 * 9 .. "/echo?n=1"
+    send "http://localhost:" .. 9000 + 102 * 9 .. "/echo?n=1"
+}
 
-on_start:
-    // calls arriving from "outside" at t = 1, 100, 301, 302 (x2 ms)
-    send(PING .. 9000 + 2 * 1 .. ECHO .. 1)
-    send(PING .. 9000 + 2 * 100 .. ECHO .. 1)
-    send(PING .. 9000 + 2 * 301 .. ECHO .. 1)
-    send(PING .. 9000 + 2 * 302 .. ECHO .. 1)
-
-on_message:
-    reg = recv() * 65536 + reg
-    if reg / 65536 == 1 {
-        send(PRINT .. (reg & 65535) + 1)
-        send(PING .. 9000 + 2 * W + 1 .. ECHO .. 2)
-        reg = (reg & 65535) + 1
-    } else if reg / 65536 == 2 {
-        reg = (reg & 65535) - 1
+on_message {
+    reg = recv * 1000 + reg
+    if reg / 1000 - 1 {
+        if reg / 1000 - 2 {
+            reg = reg - reg / 1000 * 1000
+        } else {
+            # expiry
+            reg = reg - reg / 1000 * 1000 - 1
+        }
     } else {
-        reg = reg & 65535
+        # call: answer, and schedule this call's expiry
+        send "http://localhost:8080/print?s=" .. reg - reg / 1000 * 1000 + 1
+        send "http://localhost:" .. 9000 + 100 * 9 + 4 .. "/echo?n=2"
+        reg = reg - reg / 1000 * 1000 + 1
     }
+}

@@ -1,77 +1,81 @@
-// Prime sieve: the wire is a set
-//
-// Candidates 2..N bounce off the echo server in no particular order. One
-// pass per prime P: receive every candidate, drop multiples of P,
-// re-send the rest, and track the smallest survivor. That survivor is
-// the next prime. Ordering never matters, so no index tags are needed.
-//
-// Each message does need a one-bit EPOCH (msg = x * 2 + epoch). Without
-// it a survivor re-sent during a pass can come back in the same pass and
-// get counted in place of an unchecked item, and the sieve prints
-// composites. That version works with FIFO delivery and breaks with any
-// other order.
-//
-//   bits  0..10  P      prime of this pass (2047 = "none" on the first pass)
-//   bits 11..21  LEFT   current-epoch messages not yet seen
-//   bits 22..32  SURV   survivors re-sent this pass
-//   bits 33..43  MINS   smallest survivor
-//   bit  44      EP     current epoch
-//   bits 45..    the message just received
+# Prime sieve: the wire is a set
+#
+# Candidates 2..N bounce off the echo server in no particular order. One
+# pass per prime P: receive every candidate, drop multiples of P,
+# re-send the rest, and track the smallest survivor. That survivor is
+# the next prime. Ordering never matters, so no index tags are needed.
+#
+# Each message does need a one-bit EPOCH (msg = x * 2 + epoch). Without
+# it a survivor re-sent during a pass can come back in the same pass and
+# get counted in place of an unchecked item, and the sieve prints
+# composites. That version works with FIFO delivery and breaks with any
+# other order.
+#
+#   digits 0..2    P     prime of this pass   reg - reg / 1000 * 1000      (999 = none yet)
+#   digits 3..5    LEFT  current-epoch msgs   reg / 1000 - reg / 10^6 * 1000
+#   digits 6..8    SURV  survivors re-sent    reg / 10^6 - reg / 10^9 * 1000
+#   digits 9..11   MINS  smallest survivor    reg / 10^9 - reg / 10^12 * 1000
+#   digit  12      EP    current epoch        reg / 10^12 - reg / 10^13 * 10
+#   digits 13..    the message: E = reg / 10^13 - reg / (2 * 10^13) * 2,
+#                               X = reg / (2 * 10^13)
+#
+# STATE (the message dropped) is reg - reg / 10^13 * 10^13. N = 100.
 
-const ECHO  = "http://localhost:8080/echo?n="
-const PRINT = "http://localhost:8080/print?s="
-const N     = 100
-
-const LEFTPOS  = 2048                 // 2^11
-const SURVPOS  = 4194304              // 2^22
-const MINSPOS  = 8589934592           // 2^33
-const EPOCHBIT = 17592186044416       // 2^44
-const MSG      = 35184372088832       // 2^45
-const STATE    = 35184372088831
-const P        = reg & 2047
-const LEFT     = reg / LEFTPOS & 2047
-const SURV     = reg / SURVPOS & 2047
-const MINS     = reg / MINSPOS & 2047
-const EP       = reg / EPOCHBIT & 1
-const MSGV     = reg / MSG
-const E        = reg / MSG & 1
-const X        = reg / 70368744177664 // 2^46
-
-on_start:
+on_start {
     reg = 2
-    seed()
+    invoke seed
+}
 
-seed:
-    send(ECHO .. reg * 2)
-    if reg < N {
+seed {
+    send "http://localhost:8080/echo?n=" .. reg * 2
+    if reg - 100 {
         reg = reg + 1
-        seed()
+        invoke seed
     } else {
-        reg = 2047 + (N - 1) * LEFTPOS + 2047 * MINSPOS
+        # P = none, LEFT = 99, MINS = "infinity"
+        reg = 999 + 99 * 1000 + 999 * 1000000000
     }
+}
 
-on_message:
-    reg = recv() * MSG + reg
-    if E - EP {
-        // already belongs to the next pass: put it back untouched
-        send(ECHO .. MSGV)
-        reg = reg & STATE
-    } else if X - X / P * P {
-        // survivor: carry it into the next epoch
-        send(ECHO .. X * 2 + 1 - EP)
-        reg = (reg & STATE) - LEFTPOS + SURVPOS + (X - MINS) * (X < MINS) * MINSPOS
-        end_of_pass()
+on_message {
+    reg = recv * 10000000000000 + reg
+    if reg / 10000000000000 - reg / 20000000000000 * 2 - (reg / 1000000000000 - reg / 10000000000000 * 10) {
+        # E != EP: already belongs to the next pass, put it back untouched
+        send "http://localhost:8080/echo?n=" .. reg / 10000000000000
+        reg = reg - reg / 10000000000000 * 10000000000000
     } else {
-        reg = (reg & STATE) - LEFTPOS
-        end_of_pass()
+        # X mod P
+        if reg / 20000000000000 - reg / 20000000000000 / (reg - reg / 1000 * 1000) * (reg - reg / 1000 * 1000) {
+            # survivor: carry it into the next epoch
+            send "http://localhost:8080/echo?n=" .. reg / 20000000000000 * 2 + 1
+                - (reg / 1000000000000 - reg / 10000000000000 * 10)
+            # MINS = min(MINS, X)
+            if (reg / 1000000000 - reg / 1000000000000 * 1000 - reg / 20000000000000 + 999) / 1000 {
+                reg = reg + (reg / 20000000000000 - (reg / 1000000000 - reg / 1000000000000 * 1000)) * 1000000000
+            }
+            # LEFT - 1, SURV + 1
+            reg = reg - reg / 10000000000000 * 10000000000000 - 1000 + 1000000
+        } else {
+            reg = reg - reg / 10000000000000 * 10000000000000 - 1000
+        }
+        invoke end_of_pass
     }
+}
 
-end_of_pass:
-    if LEFT == 0 {
-        if SURV {
-            // the print reply is a 0 in the next epoch; 0 is a multiple
-            // of every P, so the next pass silently eats it
-            send(PRINT .. MINS .. "&n=" .. 1 - EP)
-            reg = MINS + (SURV + 1) * LEFTPOS + 2047 * MINSPOS + (1 - EP) * EPOCHBIT
+end_of_pass {
+    if reg / 1000 - reg / 1000000 * 1000 {
+    } else {
+        if reg / 1000000 - reg / 1000000000 * 1000 {
+            # the print reply is a 0 in the next epoch; 0 is a multiple
+            # of every P, so the next pass silently eats it
+            send "http://localhost:8080/print?s=" .. reg / 1000000000 - reg / 1000000000000 * 1000
+                .. "&n=" .. 1 - (reg / 1000000000000 - reg / 10000000000000 * 10)
+            # P = MINS, LEFT = SURV + 1 (the print reply), SURV = 0,
+            # MINS = "infinity", flip the epoch
+            reg = reg / 1000000000 - reg / 1000000000000 * 1000
+                + (reg / 1000000 - reg / 1000000000 * 1000 + 1) * 1000
+                + 999 * 1000000000
+                + (1 - (reg / 1000000000000 - reg / 10000000000000 * 10)) * 1000000000000
         }
     }
+}

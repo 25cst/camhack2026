@@ -1,97 +1,111 @@
-// Bubble sort
-//
-// Memory is the wire: each array slot is a message `index * CELL + value`
-// bouncing off the echo server. Replies arrive in any order, so cells are
-// tagged and we look one up by receiving messages and re-sending every
-// one that isn't it (delay-line memory).
-//
-// The register is a packed struct. On every message we merge the message
-// into the high bits with  reg = recv() * MSG + reg  so one expression can
-// see both the state and the message:
-//
-//   bits  0..15  HELD     value in hand (the max being bubbled)
-//   bits 16..23  J        index of the cell we are waiting for
-//   bits 24..31  END      last unsorted index this pass
-//   bit  32      HOLDING  1 if HELD is valid
-//   bit  33      MODE     0 = sorting, 1 = printing
-//   bits 34..    the message just received (only during on_message)
+# Bubble sort
+#
+# Memory is the wire: each array slot is a message `index * 1000 + value`
+# bouncing off the echo server. Replies arrive in any order, so cells are
+# tagged and we look one up by receiving messages and re-sending every
+# one that isn't it (delay-line memory).
+#
+# The register is a packed struct, in decimal digits. On every message we
+# merge the message in above the state with  reg = recv * 10^9 + reg  so
+# one expression can see both:
+#
+#   digits 0..2   HELD     value in hand    reg - reg / 1000 * 1000
+#   digits 3..4   J        cell we wait for reg / 1000 - reg / 10^5 * 100
+#   digits 5..6   END      last unsorted    reg / 10^5 - reg / 10^7 * 100
+#   digit  7      HOLDING  HELD is valid    reg / 10^7 - reg / 10^8 * 10
+#   digit  8      MODE     0 sort, 1 print  reg / 10^8 - reg / 10^9 * 10
+#   digits 9..11  VAL      message value    reg / 10^9 - reg / 10^12 * 1000
+#   digits 12..   TAG      message index    reg / 10^12
+#
+# STATE (the message dropped) is reg - reg / 10^9 * 10^9. Values must be
+# < 1000, and tag 99 marks print acknowledgements.
 
-const ECHO  = "http://localhost:8080/echo?n="
-const PRINT = "http://localhost:8080/print?s="
-const N     = 8
+on_start {
+    send "http://localhost:8080/echo?n=" .. 0 * 1000 + 5
+    send "http://localhost:8080/echo?n=" .. 1 * 1000 + 2
+    send "http://localhost:8080/echo?n=" .. 2 * 1000 + 9
+    send "http://localhost:8080/echo?n=" .. 3 * 1000 + 1
+    send "http://localhost:8080/echo?n=" .. 4 * 1000 + 5
+    send "http://localhost:8080/echo?n=" .. 5 * 1000 + 6
+    send "http://localhost:8080/echo?n=" .. 6 * 1000 + 3
+    send "http://localhost:8080/echo?n=" .. 7 * 1000 + 8
+    reg = 7 * 100000                 # END = N - 1
+}
 
-const CELL    = 65536            // 2^16, tag position inside a message
-const MSG     = 17179869184      // 2^34, message position inside reg
-const STATE   = 17179869183      // 2^34 - 1
-const JPOS    = 65536            // 2^16
-const ENDPOS  = 16777216         // 2^24
-const HOLDBIT = 4294967296       // 2^32
-const MODEBIT = 8589934592       // 2^33
-const ACK     = 255              // tag of print acknowledgements
-
-// field views of reg
-const HELD    = reg & 65535
-const J       = reg / JPOS & 255
-const END     = reg / ENDPOS & 255
-const HOLDING = reg / HOLDBIT & 1
-const MODE    = reg / MODEBIT & 1
-const MSGV    = reg / MSG
-const TAG     = reg / 1125899906842624   // 2^50
-const VAL     = reg / MSG & 65535
-
-const MIN = HELD + (VAL - HELD) * (VAL < HELD)
-const MAX = HELD + (VAL - HELD) * (VAL > HELD)
-
-on_start:
-    send(ECHO .. 0 * CELL + 5)
-    send(ECHO .. 1 * CELL + 2)
-    send(ECHO .. 2 * CELL + 9)
-    send(ECHO .. 3 * CELL + 1)
-    send(ECHO .. 4 * CELL + 5)
-    send(ECHO .. 5 * CELL + 6)
-    send(ECHO .. 6 * CELL + 3)
-    send(ECHO .. 7 * CELL + 8)
-    reg = (N - 1) * ENDPOS
-
-on_message:
-    reg = recv() * MSG + reg
-    // there is no !=, but `if a - b` is the same thing
-    if TAG - J {
-        // not the cell we're waiting for: put it back on the wire
-        send(ECHO .. MSGV)
-        reg = reg & STATE
-    } else if MODE {
-        print_step()
-    } else if HOLDING {
-        compare_step()
+on_message {
+    reg = recv * 1000000000 + reg
+    # there is no !=, but `if a - b` is the same thing
+    if reg / 1000000000000 - (reg / 1000 - reg / 100000 * 100) {
+        # TAG != J: not the cell we're waiting for, put it back on the wire
+        send "http://localhost:8080/echo?n=" .. reg / 1000000000
+        reg = reg - reg / 1000000000 * 1000000000
     } else {
-        // first cell of a pass: pick it up, wait for the next one
-        reg = HOLDBIT + END * ENDPOS + (J + 1) * JPOS + VAL
-    }
-
-compare_step:
-    // keep the larger in hand, drop the smaller into slot J - 1
-    send(ECHO .. (J - 1) * CELL + MIN)
-    if J - END {
-        reg = HOLDBIT + END * ENDPOS + (J + 1) * JPOS + MAX
-    } else {
-        // end of pass: the max settles in slot J
-        send(ECHO .. J * CELL + MAX)
-        if END == 1 {
-            reg = MODEBIT
+        if reg / 100000000 - reg / 1000000000 * 10 {
+            invoke print_step
         } else {
-            reg = (END - 1) * ENDPOS
+            if reg / 10000000 - reg / 100000000 * 10 {
+                invoke compare_step
+            } else {
+                # first cell of a pass: pick it up, wait for the next one
+                # HOLDING = 1, END, J + 1, HELD = VAL
+                reg = 10000000
+                    + (reg / 100000 - reg / 10000000 * 100) * 100000
+                    + (reg / 1000 - reg / 100000 * 100 + 1) * 1000
+                    + reg / 1000000000 - reg / 1000000000000 * 1000
+            }
         }
     }
+}
 
-print_step:
-    if J == ACK {
-        // print finished; the ack's value is the next index to print.
-        // after the last one nothing is in flight, so the program halts
-        reg = MODEBIT + VAL * JPOS
+compare_step {
+    # keep the larger in hand, drop the smaller into slot J - 1.
+    # VAL < HELD is (HELD - VAL + 999) / 1000 for values < 1000
+    if (reg - reg / 1000 * 1000 - reg / 1000000000 + reg / 1000000000000 * 1000 + 999) / 1000 {
+        send "http://localhost:8080/echo?n="
+            .. (reg / 1000 - reg / 100000 * 100 - 1) * 1000
+             + reg / 1000000000 - reg / 1000000000000 * 1000
+        reg = reg - reg / 1000000000 * 1000000000
     } else {
-        // consume the cell. Wait for the ack before looking for the next
-        // one, otherwise two prints race and lines come out shuffled
-        send(PRINT .. VAL .. "&n=" .. ACK * CELL + J + 1)
-        reg = MODEBIT + ACK * JPOS
+        send "http://localhost:8080/echo?n="
+            .. (reg / 1000 - reg / 100000 * 100 - 1) * 1000
+             + reg - reg / 1000 * 1000
+        # HELD = VAL, drop the message
+        reg = reg - reg / 1000000000 * 1000000000 - (reg - reg / 1000 * 1000)
+            + reg / 1000000000 - reg / 1000000000000 * 1000
     }
+    invoke advance
+}
+
+advance {
+    # HELD is the max now
+    if (reg / 1000 - reg / 100000 * 100) - (reg / 100000 - reg / 10000000 * 100) {
+        # J != END: wait for J + 1
+        reg = reg + 1000
+    } else {
+        # end of pass: the max settles in slot J
+        send "http://localhost:8080/echo?n="
+            .. (reg / 1000 - reg / 100000 * 100) * 1000
+             + reg - reg / 1000 * 1000
+        if reg / 100000 - reg / 10000000 * 100 - 1 {
+            reg = (reg / 100000 - reg / 10000000 * 100 - 1) * 100000
+        } else {
+            # sorted: MODE = 1, print from cell 0
+            reg = 100000000
+        }
+    }
+}
+
+print_step {
+    if reg / 1000 - reg / 100000 * 100 - 99 {
+        # consume the cell. Wait for the ack before looking for the next
+        # one, otherwise two prints race and lines come out shuffled
+        send "http://localhost:8080/print?s="
+            .. reg / 1000000000 - reg / 1000000000000 * 1000
+            .. "&n=" .. 99000 + reg / 1000 - reg / 100000 * 100 + 1
+        reg = 100000000 + 99 * 1000
+    } else {
+        # print finished; the ack's value is the next index to print.
+        # after the last one nothing is in flight, so the program halts
+        reg = 100000000 + (reg / 1000000000 - reg / 1000000000000 * 1000) * 1000
+    }
+}

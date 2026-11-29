@@ -1,30 +1,28 @@
-// LeetCode 70: Climbing Stairs (Fibonacci). N = 30 -> 1346269
-//
-// No network memory at all: a procedure that invokes itself in tail
-// position is a loop (the executor pushes the body onto its own stack, so
-// it never grows). Loop state is three fields packed into reg.
-//
-//   bits  0..23  A  ways(k - 1)
-//   bits 24..47  B  ways(k)
-//   bits 48..    K  steps left
+# LeetCode 70: Climbing Stairs (Fibonacci). N = 30 -> 1346269
+#
+# No network memory at all: a procedure that invokes itself in tail
+# position is a loop (the executor pushes the body onto its own stack, so
+# it never grows). Loop state is three fields packed into reg, in decimal
+# so the layout can be read off the constants:
+#
+#   digits  0..7   A  ways(k - 1)     reg - reg / 10^8 * 10^8
+#   digits  8..15  B  ways(k)         reg / 10^8 - reg / 10^16 * 10^8
+#   digits 16..    K  steps left      reg / 10^16
 
-const PRINT = "http://localhost:8080/print?s="
-const N     = 30
+on_start {
+    reg = 300000000100000001         # K = 30, B = 1, A = 1
+    invoke climb
+}
 
-const BPOS = 16777216             // 2^24
-const KPOS = 281474976710656      // 2^48
-const A    = reg & 16777215
-const B    = reg / BPOS & 16777215
-const K    = reg / KPOS
-
-on_start:
-    reg = N * KPOS + 1 * BPOS + 1
-    climb()
-
-climb:
-    if K > 1 {
-        reg = B + (A + B) * BPOS + (K - 1) * KPOS
-        climb()
+climb {
+    # K > 1, and K never drops below 1
+    if reg / 10000000000000000 - 1 {
+        # A, B, K = B, A + B, K - 1
+        reg = reg / 100000000 - reg / 10000000000000000 * 100000000
+            + (reg - reg / 100000000 * 100000000 + reg / 100000000 - reg / 10000000000000000 * 100000000) * 100000000
+            + (reg / 10000000000000000 - 1) * 10000000000000000
+        invoke climb
     } else {
-        send(PRINT .. B)
+        send "http://localhost:8080/print?s=" .. reg / 100000000 - reg / 10000000000000000 * 100000000
     }
+}

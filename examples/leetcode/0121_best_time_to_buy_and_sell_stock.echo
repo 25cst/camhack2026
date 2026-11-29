@@ -1,53 +1,52 @@
-// LeetCode 121: Best Time to Buy and Sell Stock. [7,1,5,3,6,4] -> 5
-//
-// Order matters here, so prices are tagged cells (day * CELL + price),
-// consumed strictly in day order by re-sending any cell that isn't due.
-//
-//   bits  0..15  MINP  cheapest price so far
-//   bits 16..31  BEST  best profit so far
-//   bits 32..39  I     next day to consume
-//   bits 40..    the message just received
+# LeetCode 121: Best Time to Buy and Sell Stock. [7,1,5,3,6,4] -> 5
+#
+# Order matters here, so prices are tagged cells (day * 1000 + price),
+# consumed strictly in day order by re-sending any cell that isn't due.
+#
+#   digits 0..2   MINP  cheapest price so far   reg - reg / 1000 * 1000
+#   digits 3..5   BEST  best profit so far      reg / 1000 - reg / 10^6 * 1000
+#   digits 6..7   I     next day to consume     reg / 10^6 - reg / 10^8 * 100
+#   digits 8..10  P     message price           reg / 10^8 - reg / 10^11 * 1000
+#   digits 11..   TAG   message day             reg / 10^11
+#
+# STATE (the message dropped) is reg - reg / 10^8 * 10^8. Prices < 1000.
 
-const ECHO  = "http://localhost:8080/echo?n="
-const PRINT = "http://localhost:8080/print?s="
-const N     = 6
+on_start {
+    send "http://localhost:8080/echo?n=" .. 0 * 1000 + 7
+    send "http://localhost:8080/echo?n=" .. 1 * 1000 + 1
+    send "http://localhost:8080/echo?n=" .. 2 * 1000 + 5
+    send "http://localhost:8080/echo?n=" .. 3 * 1000 + 3
+    send "http://localhost:8080/echo?n=" .. 4 * 1000 + 6
+    send "http://localhost:8080/echo?n=" .. 5 * 1000 + 4
+    reg = 999                        # MINP = "infinity"
+}
 
-const CELL    = 65536
-const BESTPOS = 65536
-const IPOS    = 4294967296        // 2^32
-const MSG     = 1099511627776     // 2^40
-const STATE   = 1099511627775
-const MINP    = reg & 65535
-const BEST    = reg / BESTPOS & 65535
-const I       = reg / IPOS & 255
-const MSGV    = reg / MSG
-const TAG     = reg / 72057594037927936   // 2^56
-const P       = reg / MSG & 65535
-
-const PROFIT  = P - MINP
-
-on_start:
-    send(ECHO .. 0 * CELL + 7)
-    send(ECHO .. 1 * CELL + 1)
-    send(ECHO .. 2 * CELL + 5)
-    send(ECHO .. 3 * CELL + 3)
-    send(ECHO .. 4 * CELL + 6)
-    send(ECHO .. 5 * CELL + 4)
-    reg = 65535                   // MINP = "infinity"
-
-on_message:
-    reg = recv() * MSG + reg
-    if TAG - I {
-        send(ECHO .. MSGV)
-        reg = reg & STATE
+on_message {
+    reg = recv * 100000000 + reg
+    if reg / 100000000000 - (reg / 1000000 - reg / 100000000 * 100) {
+        # TAG != I
+        send "http://localhost:8080/echo?n=" .. reg / 100000000
+        reg = reg - reg / 100000000 * 100000000
     } else {
-        reg = (I + 1) * IPOS
-            + (BEST + (PROFIT - BEST) * (PROFIT > BEST)) * BESTPOS
-            + MINP + (P - MINP) * (P < MINP)
-        if I == N {
-            // the reply is addressed to our future self: a fake cell for
-            // day N, which is exactly the day we wait for next, so it is
-            // consumed instead of circulating forever
-            send(PRINT .. BEST .. "&n=" .. N * CELL)
+        # BEST = max(BEST, P - MINP). The difference is in -1998..999,
+        # so "> 0" is (d + 9999) / 10000
+        if (reg / 100000000 - reg / 100000000000 * 1000 - (reg - reg / 1000 * 1000)
+                - (reg / 1000 - reg / 1000000 * 1000) + 9999) / 10000 {
+            reg = reg + (reg / 100000000 - reg / 100000000000 * 1000 - (reg - reg / 1000 * 1000)
+                - (reg / 1000 - reg / 1000000 * 1000)) * 1000
+        }
+        # MINP = min(MINP, P)
+        if (reg - reg / 1000 * 1000 - (reg / 100000000 - reg / 100000000000 * 1000) + 999) / 1000 {
+            reg = reg - (reg - reg / 1000 * 1000) + reg / 100000000 - reg / 100000000000 * 1000
+        }
+        # I + 1, drop the message
+        reg = reg - reg / 100000000 * 100000000 + 1000000
+        if reg / 1000000 - 6 {
+        } else {
+            # the reply is addressed to our future self: a fake cell for
+            # day N, which is exactly the day we wait for next, so it is
+            # consumed instead of circulating forever
+            send "http://localhost:8080/print?s=" .. reg / 1000 - reg / 1000000 * 1000 .. "&n=" .. 6 * 1000
         }
     }
+}
