@@ -3,9 +3,7 @@ use std::collections::HashMap;
 use super::common::*;
 use super::lex::{Token, TokenData};
 use crate::definitions::*;
-use crate::parser::lex::TokenData::{
-    Assign, Bitand, Bitor, Concat_, Divide, Eq, Ge, Gt, Ident, LBrace, LPar, Le, Lt, Minus, Neq, Number, Plus, RBrace, RPar, Str, Times,
-};
+use super::lex::TokenData::*;
 
 pub type Error = ErrorWithRegion<ErrorCat>;
 #[derive(Debug, Clone)]
@@ -156,7 +154,7 @@ impl AstGen {
     // 3. * /
     // 4. + -
     // 5. & (bitwise)
-    // 6. TODO ^ (bitwise)
+    // 6. ^ (bitwise)
     // 7. | (bitwise)
     // 8. comparisons  <- Note: this is quite unusual but makes sense given we only allow int comparisons
     // 9. .. (concat)
@@ -180,13 +178,24 @@ impl AstGen {
         Ok((i, expr))
     }
     fn parse_number_bitor(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
-        let (mut i, mut expr) = self.parse_number_bitand(i)?;
+        let (mut i, mut expr) = self.parse_number_bitxor(i)?;
         // Omega Crazy Rust syntax omg what?!
         while let Some((i2, _t, Bitor)) = self.maybe_consume(i) {
             i = i2;
-            let (i2, expr_inner) = self.parse_number_bitand(i)?;
+            let (i2, expr_inner) = self.parse_number_bitxor(i)?;
             i = i2;
             expr = NumberExpr::BitwiseOr(Box::new(expr), Box::new(expr_inner));
+        }
+        Ok((i, expr))
+    }
+    fn parse_number_bitxor(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
+        let (mut i, mut expr) = self.parse_number_bitand(i)?;
+        // Omega Crazy Rust syntax omg what?!
+        while let Some((i2, _t, Bitxor)) = self.maybe_consume(i) {
+            i = i2;
+            let (i2, expr_inner) = self.parse_number_bitand(i)?;
+            i = i2;
+            expr = NumberExpr::BitwiseXor(Box::new(expr), Box::new(expr_inner));
         }
         Ok((i, expr))
     }

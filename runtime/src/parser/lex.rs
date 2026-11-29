@@ -26,6 +26,7 @@ pub enum TokenData {
     Times,
     Divide,
     Bitand,
+    Bitxor,
     Bitor,
     Concat_,
     // comparisons
@@ -61,6 +62,7 @@ impl From<lex_impl::TokenData> for Option<TokenData> {
             ITokenData::Times => Some(TokenData::Times),
             ITokenData::Divide => Some(TokenData::Divide),
             ITokenData::Bitand => Some(TokenData::Bitand),
+            ITokenData::Bitxor => Some(TokenData::Bitxor),
             ITokenData::Bitor => Some(TokenData::Bitor),
             ITokenData::Concat_ => Some(TokenData::Concat_),
             // comparisons
@@ -124,6 +126,7 @@ mod lex_impl {
         Divide,
         Bitand,
         Bitor,
+        Bitxor,
         Concat_,
         // comparisons
         Eq,
@@ -222,6 +225,7 @@ mod lex_impl {
                 ('-', TokenData::Minus),
                 ('*', TokenData::Times),
                 ('&', TokenData::Bitand),
+                ('^', TokenData::Bitxor),
                 ('|', TokenData::Bitor),
                 ('/', TokenData::Divide),
                 ('=', TokenData::Assign),
