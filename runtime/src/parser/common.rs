@@ -40,3 +40,18 @@ pub trait ErrorData {
         ErrorWithRegion::new(region, self)
     }
 }
+
+pub struct Flags {
+    pub(super) disable_reg: bool
+}
+
+impl Flags {
+    pub fn new() -> Self {
+        Self { disable_reg: false }
+    }
+
+    pub fn with_reg_disabled(&mut self, value: bool) -> &mut Self {
+        self.disable_reg = value;
+        self
+    }
+}
