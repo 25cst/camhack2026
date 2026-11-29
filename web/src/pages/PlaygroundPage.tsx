@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { IconLabel } from '../components/IconLabel'
 import { FolderIcon, PencilIcon, TerminalIcon } from '../components/icons'
 import type { TabSpec } from '../components/PanelHeader'
 import type { EditorHandle } from '../editor/CodeEditor'
@@ -179,11 +180,10 @@ function Playground({ project, browse }: { project: Project; browse: boolean }) 
         type="button"
         onClick={() => setDrawerOpen((o) => !o)}
         aria-expanded={drawerOpen}
-        title="Open a project"
-        className={`flex h-8 min-w-0 items-center gap-2 rounded-[5px] px-2 text-label-1 hover:bg-fill-3 ${drawerOpen ? 'bg-fill-3' : ''}`}
+        title="Projects"
+        className={`flex h-8 items-center rounded-[5px] px-2 text-label-1 hover:bg-fill-3 ${drawerOpen ? 'bg-fill-3' : ''}`}
       >
-        <FolderIcon className="size-[18px] shrink-0 text-label-2" />
-        <span className="truncate font-medium max-sm:hidden">{project.title}</span>
+        <IconLabel icon={FolderIcon} text="Projects" iconOnlyOnPhones />
       </button>
     </WorkspaceNav>
   )

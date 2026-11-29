@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { IconLabel } from '../components/IconLabel'
 import {
   ChevronLeft,
   ChevronRight,
@@ -40,15 +41,30 @@ export function WorkspaceNav({ children, ...controls }: RunControlsProps & { chi
   )
 }
 
-/** The problem page's place in the nav bar: back to the list, and on wider screens, the problems either side. */
-export function ProblemLinks({ problem, compact }: { problem: Problem; compact: boolean }) {
+/** The problem page's place in the nav bar: the problem list, and on wider screens, the problems either side. */
+export function ProblemLinks({
+  problem,
+  compact,
+  listOpen,
+  onToggleList,
+}: {
+  problem: Problem
+  compact: boolean
+  listOpen: boolean
+  onToggleList(): void
+}) {
   const { prev, next } = neighbours(problem.slug)
   return (
     <>
-      <Link to="/problems" className="flex h-8 items-center gap-2 rounded-[5px] px-2 text-label-1 hover:bg-fill-3">
-        <ListIcon className="size-[18px] text-label-2" />
-        <span className="font-medium max-sm:hidden">Problem List</span>
-      </Link>
+      <button
+        type="button"
+        onClick={onToggleList}
+        aria-expanded={listOpen}
+        title="Problem List"
+        className={`flex h-8 items-center rounded-[5px] px-2 text-label-1 hover:bg-fill-3 ${listOpen ? 'bg-fill-3' : ''}`}
+      >
+        <IconLabel icon={ListIcon} text="Problem List" iconOnlyOnPhones />
+      </button>
       {!compact && (
         <>
           <NeighbourLink problem={prev} label="Previous problem" icon={<ChevronLeft className="size-[18px]" />} />

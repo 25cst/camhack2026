@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { DescriptionIcon, EditorialIcon, TestcaseIcon } from '../components/icons'
@@ -7,6 +7,7 @@ import type { EditorHandle } from '../editor/CodeEditor'
 import { keys, save } from '../lib/storage'
 import { useIsMobile } from '../lib/useMediaQuery'
 import { getProblem, type Problem } from '../problems'
+import { ProblemDrawer } from '../problems/ProblemDrawer'
 import { loadRunSettings } from '../runner/runSettings'
 import { useRunner } from '../runner/useRunner'
 import { CodePane } from '../workspace/CodePane'
@@ -58,6 +59,8 @@ function Workspace({ problem }: { problem: Problem }) {
   const files = useWorkspaceFiles(problem, editor)
   const testCases = useTestCases(problem)
   const { state: run, run: startRun, cancel, debug, setBreakpoints } = useRunner()
+  const [listOpen, setListOpen] = useState(false)
+  const closeList = useCallback(() => setListOpen(false), [])
 
   // -------------------------------------------------------------- tabs
   const consoleTabs: TabSpec<ConsoleTab>[] = problem.diagram ? [...baseConsoleTabs, diagramTab] : baseConsoleTabs
@@ -146,14 +149,16 @@ function Workspace({ problem }: { problem: Problem }) {
 
   const nav = (
     <WorkspaceNav run={run} onRun={onRun} onStop={cancel} onDebug={debug}>
-      <ProblemLinks problem={problem} compact={isMobile} />
+      <ProblemLinks problem={problem} compact={isMobile} listOpen={listOpen} onToggleList={() => setListOpen((o) => !o)} />
     </WorkspaceNav>
   )
+  const list = <ProblemDrawer open={listOpen} current={problem} onClose={closeList} />
 
   if (isMobile) {
     return (
       <MobileWorkspace
         nav={nav}
+        overlay={list}
         tabs={mobileTabs}
         active={mobileActive}
         onSelect={selectMobile}
@@ -165,7 +170,7 @@ function Workspace({ problem }: { problem: Problem }) {
   }
 
   return (
-    <DesktopWorkspace nav={nav}>
+    <DesktopWorkspace nav={nav} overlay={list}>
       <Group orientation="horizontal" className="h-full">
         <Panel id="left" defaultSize="50%" minSize="20%">
           <TabbedPanel tabs={leftTabs} active={leftTab} onSelect={setLeftTab}>

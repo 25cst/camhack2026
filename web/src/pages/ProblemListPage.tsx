@@ -3,17 +3,8 @@ import { Link } from 'react-router-dom'
 import { DifficultyText } from '../components/Difficulty'
 import { AttemptedIcon, CheckCircleIcon, SearchIcon, SolvedCountIcon } from '../components/icons'
 import { SiteNav } from '../components/SiteNav'
-import { keys, load } from '../lib/storage'
-import { problems, type Difficulty, type Problem } from '../problems'
-import { hasSavedFiles } from '../workspace/savedFiles'
-
-type Status = 'solved' | 'attempted' | null
-
-function statusOf(p: Problem): Status {
-  if (load(keys.solved(p.slug), false)) return 'solved'
-  if (hasSavedFiles(p.slug)) return 'attempted'
-  return null
-}
+import { problems, type Difficulty } from '../problems'
+import { statusOf } from '../problems/status'
 
 const difficulties: (Difficulty | 'All')[] = ['All', 'Easy', 'Medium', 'Hard']
 

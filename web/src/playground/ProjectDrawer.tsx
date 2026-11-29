@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { CloseIcon, CopyIcon, FolderIcon, MenuIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/icons'
+import { confirmDelete } from '../lib/confirm'
+import { CopyIcon, FolderIcon, MenuIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/icons'
 import { plural } from '../lib/plural'
 import { useDismiss } from '../lib/useDismiss'
+import { Drawer } from '../workspace/Drawer'
 import { restoreFiles } from '../workspace/savedFiles'
 import { demoProjects, type Project } from '.'
 import { copyProject, createProject, deleteProject, moveProject, renameProject, untitled, useUserProjects } from './userProjects'
@@ -57,8 +59,8 @@ export function ProjectDrawer({ open, current, onOpenProject, onDeleted, onClose
         label: 'Delete',
         icon: TrashIcon,
         danger: true,
-        run: () => {
-          if (!window.confirm(`Delete ${p.title} and its files? This can't be undone.`)) return
+        run: async () => {
+          if (!(await confirmDelete(`Delete ${p.title}?`, "Its files go too. This can't be undone."))) return
           deleteProject(p)
           onDeleted(p)
         },
@@ -94,75 +96,54 @@ export function ProjectDrawer({ open, current, onOpenProject, onDeleted, onClose
   )
 
   return (
-    <div className={`absolute inset-0 z-30 ${open ? '' : 'pointer-events-none'}`} aria-hidden={!open}>
-      <div
-        onClick={onClose}
-        className={`absolute inset-0 bg-black/50 transition-opacity duration-200 ${open ? 'opacity-100' : 'opacity-0'}`}
-      />
-      <aside
-        role="dialog"
-        aria-label="Projects"
-        inert={!open}
-        className={`absolute inset-y-0 left-0 flex w-[340px] max-w-[calc(100%-48px)] flex-col bg-layer-2 shadow-[4px_0_24px_rgb(0_0_0/0.5)] transition-transform duration-200 ${
-          open ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-4">
-          <FolderIcon className="size-4 text-label-2" />
-          <h2 className="font-medium text-label-1">Projects</h2>
+    <Drawer
+      open={open}
+      icon={FolderIcon}
+      title="Projects"
+      onClose={onClose}
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div className="flex items-center justify-between pr-1">
+          <Heading>Your projects</Heading>
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Close projects"
-            title="Close (Esc)"
-            className="ml-auto flex size-8 items-center justify-center rounded-[5px] text-label-2 hover:bg-fill-3 hover:text-label-1"
+            onClick={() => setEditing('new')}
+            className="flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs font-medium text-label-2 hover:bg-fill-3 hover:text-label-1"
           >
-            <CloseIcon className="size-4" />
+            <PlusIcon className="size-3.5" />
+            New project
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">
-          <div className="flex items-center justify-between pr-1">
-            <Heading>Your projects</Heading>
-            <button
-              type="button"
-              onClick={() => setEditing('new')}
-              className="flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs font-medium text-label-2 hover:bg-fill-3 hover:text-label-1"
-            >
-              <PlusIcon className="size-3.5" />
-              New project
-            </button>
-          </div>
-          {mine.map((p) =>
-            editing === p.slug ? (
-              <NameInput
-                key={p.slug}
-                initial={p.title}
-                onDone={(title) => {
-                  setEditing(null)
-                  if (title) renameProject(p.id, title)
-                }}
-              />
-            ) : (
-              row(p, true)
-            ),
-          )}
-          {editing === 'new' && (
+        {editing === 'new' && (
+          <NameInput
+            initial={untitled()}
+            onDone={(title) => {
+              setEditing(null)
+              if (title) onOpenProject(createProject(title))
+            }}
+          />
+        )}
+        {mine.map((p) =>
+          editing === p.slug ? (
             <NameInput
-              initial={untitled()}
+              key={p.slug}
+              initial={p.title}
               onDone={(title) => {
                 setEditing(null)
-                if (title) onOpenProject(createProject(title))
+                if (title) renameProject(p.id, title)
               }}
             />
-          )}
-          <Heading>Demos</Heading>
-          {demoProjects.map((p) => row(p, false))}
-        </div>
-        <p className="shrink-0 border-t border-border px-4 py-3 text-xs text-label-3">
-          Edits are saved in this browser, separately for each project.
-        </p>
-      </aside>
-    </div>
+          ) : (
+            row(p, true)
+          ),
+        )}
+        <Heading>Demos</Heading>
+        {demoProjects.map((p) => row(p, false))}
+      </div>
+      <p className="shrink-0 border-t border-border px-4 py-3 text-xs text-label-3">
+        Edits are saved in this browser, separately for each project.
+      </p>
+    </Drawer>
   )
 }
 

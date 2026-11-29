@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { ConfirmDialog } from './components/ConfirmDialog'
 import { ProblemListPage } from './pages/ProblemListPage'
 import { SettingsPage } from './pages/SettingsPage'
 
@@ -31,6 +32,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
+      <ConfirmDialog />
     </BrowserRouter>
   )
 }

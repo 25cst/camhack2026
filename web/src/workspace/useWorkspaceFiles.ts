@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { confirmDelete } from '../lib/confirm'
 import type { EditorHandle } from '../editor/CodeEditor'
 import { nextFileName } from '../lib/fileNames'
 import type { Problem, SourceFile } from '../problems'
@@ -105,10 +106,10 @@ export function useWorkspaceFiles(
       setActive(name)
       return name
     },
-    remove(name) {
+    async remove(name) {
       const i = names.indexOf(name)
       if (names.length <= 1 || i < 0) return
-      if (contentOf(name).trim() && !window.confirm(`Delete ${name}? This can't be undone.`)) return
+      if (contentOf(name).trim() && !(await confirmDelete(`Delete ${name}?`))) return
       const next = files.current.filter((f) => f.name !== name)
       if (active === name) setActive(next[Math.min(i, next.length - 1)].name)
       restructure(next)
