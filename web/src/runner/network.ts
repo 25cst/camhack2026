@@ -28,21 +28,21 @@ export function saveNetworkSettings(settings: NetworkSettings) {
 
 export type Fetcher = (request: Request) => Promise<Response>
 
+/** Set by the runtime on each request: the node (file) that sent it. */
+export const NODE_HEADER = 'x-node'
+
+export const textResponse = (body: string, status = 200) =>
+  new Response(body, { status, headers: { 'content-type': 'text/plain' } })
+
 /**
  * Something in the runner that answers requests itself, whatever the
- * settings, e.g. the problem's diagram at http://diagram/. Returns null for
- * requests that aren't its own.
- *
- * TODO: a simulated `node://` network, so nodes can message each other, would
- * be another one of these.
+ * settings, e.g. the problem's diagram at http://diagram/, or other nodes at
+ * node://. Returns null for requests that aren't its own.
  */
 export type LocalServer = (request: Request, url: URL) => Response | Promise<Response> | null
 
 const usesFakeNetwork = (url: URL, settings: NetworkSettings) =>
   settings.mode === 'fake' || (url.protocol !== 'http:' && url.protocol !== 'https:')
-
-const textResponse = (body: string, status = 200) =>
-  new Response(body, { status, headers: { 'content-type': 'text/plain' } })
 
 /** `<delay>.echo-server.siri.ws`, the echo server in ../../../echo-server. */
 const ECHO_HOST = /^([^.]+)\.echo-server\.siri\.ws$/
@@ -73,6 +73,14 @@ async function fakeResponse(url: URL, settings: NetworkSettings): Promise<Respon
   return textResponse(url.searchParams.get('n') ?? '0')
 }
 
+/** Real servers needn't know about the header, and a custom one would need CORS approval. */
+function withoutNodeHeader(request: Request): Request {
+  if (!request.headers.has(NODE_HEADER)) return request
+  const headers = new Headers(request.headers)
+  headers.delete(NODE_HEADER)
+  return new Request(request, { headers })
+}
+
 /**
  * Where each request goes: the first local server that claims it, else the
  * fake or real network as the settings (and the URL's scheme) say.
@@ -85,7 +93,7 @@ export function createRouter(settings: NetworkSettings, servers: LocalServer[], 
       response = await server(request, url)
       if (response) break
     }
-    response ??= await (usesFakeNetwork(url, settings) ? fakeResponse(url, settings) : realFetch(request))
+    response ??= await (usesFakeNetwork(url, settings) ? fakeResponse(url, settings) : realFetch(withoutNodeHeader(request)))
     // Responses made in JS have an empty url, which reqwest refuses to parse.
     if (!response.url) Object.defineProperty(response, 'url', { value: request.url })
     return response

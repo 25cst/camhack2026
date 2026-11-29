@@ -40,7 +40,7 @@ export const mockEngine: Engine = {
     return { program: files, diagnostics }
   },
 
-  async runCase(program, inputs, { setNode }) {
+  async runCase(program, inputs, { setNode, incoming }) {
     const files = program as SourceFile[]
     const source = files.map((f) => f.content).join('\n')
     for (const file of files) {
@@ -70,6 +70,7 @@ export const mockEngine: Engine = {
       throw new Error(`mock: could not parse input ${JSON.stringify(first)} as JSON`)
     }
     if (!Array.isArray(messages)) throw new Error('mock: expected an array of messages')
+    for (const m of messages) incoming(files[0]?.name ?? '', String(m))
 
     // print each message, one per line.
     return messages.map(String).join('\n')

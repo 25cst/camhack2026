@@ -25,7 +25,7 @@ const modes: { id: NetworkSettings['mode']; label: string; description: ReactNod
     description: (
       <>
         <code>http://</code> and <code>https://</code> requests go out with <code>fetch</code>, so the server
-        must allow CORS. Other schemes, like <code>node://</code>, still use the fake network.
+        must allow CORS. <code>node://</code> messages between your nodes never leave the browser.
       </>
     ),
   },

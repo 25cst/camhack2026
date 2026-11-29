@@ -14,7 +14,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::{
     definitions::{NumberChunk, Program, Statement, StatementVariant},
-    executor::{Debugger, ExecutorError, ExecutorInstance},
+    executor::{Debugger, ExecutorError, ExecutorInstance, MessageSender},
     parser,
     platform::{self, Stream},
 };
@@ -115,6 +115,26 @@ pub fn statement_lines(source: String) -> Result<Vec<u32>, ParseError> {
     Ok(lines.into_iter().collect())
 }
 
+/// Where every running session's `print` and `debug` lines go, as
+/// `(stream: "print" | "debug", line: string)`; `null` drops them. One sink for
+/// all of them, since sessions run side by side and the executor's output
+/// doesn't say which one printed.
+#[wasm_bindgen]
+pub fn set_output(on_output: Option<js_sys::Function>) {
+    platform::set_output(on_output.map(|on_output| -> Box<dyn Fn(Stream, &str)> {
+        Box::new(move |stream, line| {
+            let stream = match stream {
+                Stream::Print => "print",
+                Stream::Debug => "debug",
+            };
+            let _ = on_output.call2(&JsValue::NULL, &stream.into(), &line.into());
+        })
+    }));
+}
+
+/// Header carrying the name of the node a request came from.
+const NODE_HEADER: &str = "x-node";
+
 /// How often the session looks at the debugger to see whether it paused.
 const PAUSE_POLL: Duration = Duration::from_millis(20);
 
@@ -129,13 +149,13 @@ struct Inner {
     /// Taken by `run`.
     instance: RefCell<Option<ExecutorInstance>>,
     debugger: Arc<Mutex<Debugger>>,
+    /// Puts messages on the program's queue.
+    sender: MessageSender,
     /// The paused line last reported to JS.
     reported: Cell<Option<u64>>,
     finished: Cell<bool>,
     /// `(line: number | null)`: paused on a 1-based line, or running again.
     on_pause: js_sys::Function,
-    /// `(stream: "print" | "debug", line: string)`.
-    on_output: js_sys::Function,
 }
 
 impl Inner {
@@ -175,25 +195,61 @@ impl Inner {
 
 #[wasm_bindgen]
 impl Session {
-    /// Parse `source`. Throws a `ParseError`.
+    /// Parse `source`, the program of node `node`. Its requests carry the
+    /// node's name in an `x-node` header. Throws a `ParseError`.
     #[wasm_bindgen(constructor)]
     pub fn new(
         source: String,
+        node: String,
         on_pause: js_sys::Function,
-        on_output: js_sys::Function,
     ) -> Result<Session, ParseError> {
-        let instance = ExecutorInstance::new(parse(&source)?);
+        let program = parse(&source)?;
+        let mut headers = reqwest::header::HeaderMap::new();
+        if let Ok(value) = reqwest::header::HeaderValue::from_str(&node) {
+            headers.insert(NODE_HEADER, value);
+        }
+        let instance = match reqwest::Client::builder().default_headers(headers).build() {
+            Ok(client) => ExecutorInstance::with_client(program, client),
+            Err(_) => ExecutorInstance::new(program),
+        };
         let debugger = instance.get_debugger();
+        let sender = instance.get_sender();
         Ok(Session {
             inner: Rc::new(Inner {
                 instance: RefCell::new(Some(instance)),
                 debugger,
+                sender,
                 reported: Cell::new(None),
                 finished: Cell::new(false),
                 on_pause,
-                on_output,
             }),
         })
+    }
+
+    /// Put `value` on the program's queue, e.g. a message from another node.
+    pub fn deliver(&self, value: i64) {
+        let sender = self.inner.sender.clone();
+        platform::spawn(async move {
+            let _ = sender.send(Ok(NumberChunk::new(value))).await;
+        });
+    }
+
+    /// Keep the program waiting for messages, even with none on the way, until
+    /// `release`.
+    pub fn hold(&self) {
+        self.inner.sender.hold();
+    }
+
+    /// End a `hold`.
+    pub fn release(&self) {
+        let _ = self.inner.sender.release();
+    }
+
+    /// Messages on the way or waiting in the queue, counting each `hold`. When
+    /// it's just the holds, the program is idle: waiting for a message that
+    /// nothing has sent.
+    pub fn pending(&self) -> f64 {
+        self.inner.sender.pending() as f64
     }
 
     /// Replace the breakpoints (1-based lines). Can be called while running.
@@ -219,7 +275,7 @@ impl Session {
     }
 
     /// Run the program with `messages` already waiting in its queue. Output
-    /// goes to `on_output` as it is printed. Resolves when the program ends;
+    /// goes to the sink given to `set_output`. Resolves when the program ends;
     /// rejects with a `RuntimeError` if the program fails, or a string if the
     /// session can't run. Only call once.
     pub fn run(&self, messages: Vec<i64>) -> js_sys::Promise {
@@ -235,19 +291,10 @@ impl Session {
                 sender.send(Ok(NumberChunk::new(m))).await.map_err(to_js)?;
             }
 
-            let on_output = inner.on_output.clone();
-            platform::set_output(Some(Box::new(move |stream, line| {
-                let stream = match stream {
-                    Stream::Print => "print",
-                    Stream::Debug => "debug",
-                };
-                let _ = on_output.call2(&JsValue::NULL, &stream.into(), &line.into());
-            })));
             platform::spawn(inner.clone().watch());
 
             let result = instance.execute().await;
             inner.finished.set(true);
-            platform::set_output(None);
             // Requests can still be in flight when execute() returns (after an error,
             // or with no on_message), and they panic if the receiver in `instance` is
             // gone when they reply. Leak it instead: the page kills the worker after a run.

@@ -82,7 +82,15 @@ impl<T> PeekableRecv<T> {
         self.wait_nonempty().await;
         self.slot.take()
     }
+
+    pub fn peek(&self) -> Option<&T> {
+        self.slot.as_ref()
+    }
 }
+
+/// an incoming message, or `None` for a reply of "empty", which counts as
+/// received but never reaches `on_message` or `recv`
+type Message = Option<Result<NumberChunk, ExecutorError>>;
 
 #[derive(Debug)]
 pub struct ProgramState {
@@ -98,9 +106,9 @@ pub struct ProgramState {
     evaluating_constants: bool,
 
     /// all the incoming messages comes through here
-    msg_recv: PeekableRecv<Result<NumberChunk, ExecutorError>>,
+    msg_recv: PeekableRecv<Message>,
     /// sender to send to msg_recv
-    msg_send: mpsc::UnboundedSender<Result<NumberChunk, ExecutorError>>,
+    msg_send: mpsc::UnboundedSender<Message>,
 
     /// reusable reqwest client
     reqwest: reqwest::Client,
@@ -154,27 +162,60 @@ impl ExecutorInstance {
     pub fn get_sender(&self) -> MessageSender {
         self.state.get_sender()
     }
+
+    /// like `new`, but `send` goes through `client`
+    pub fn with_client(program: Program, client: reqwest::Client) -> Self {
+        let mut instance = Self::new(program);
+        instance.state.reqwest = client;
+        instance
+    }
 }
 
 #[derive(Debug, Clone)]
 pub struct MessageSender {
     unreceived_messages: Arc<AtomicI64>,
-    sender: mpsc::UnboundedSender<Result<NumberChunk, ExecutorError>>,
+    sender: mpsc::UnboundedSender<Message>,
 }
 
 impl MessageSender {
     pub async fn send(
         &self,
         msg: Result<NumberChunk, ExecutorError>,
-    ) -> Result<(), mpsc::error::SendError<Result<NumberChunk, ExecutorError>>> {
+    ) -> Result<(), mpsc::error::SendError<Message>> {
         self.unreceived_messages.fetch_add(1, Ordering::Relaxed);
-        self.sender.send(msg)?;
+        self.sender.send(Some(msg))?;
         Ok(())
+    }
+
+    /// count a message as on its way without sending one, which keeps
+    /// `on_message` waiting until `release`
+    pub fn hold(&self) {
+        self.unreceived_messages.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// end a `hold`
+    pub fn release(&self) -> Result<(), mpsc::error::SendError<Message>> {
+        self.sender.send(None)
+    }
+
+    /// messages sent or held, not yet received
+    pub fn pending(&self) -> i64 {
+        self.unreceived_messages.load(Ordering::Relaxed)
     }
 }
 
 impl ProgramState {
     pub async fn recv(&mut self) -> Option<Result<NumberChunk, ExecutorError>> {
+        loop {
+            match self.take().await {
+                Some(None) => continue, // "empty" reply
+                Some(Some(msg)) => return Some(msg),
+                None => return None,
+            }
+        }
+    }
+
+    async fn take(&mut self) -> Option<Message> {
         let msg = self.msg_recv.recv().await;
         if msg.is_some() {
             self.unreceived_messages.fetch_sub(1, Ordering::Relaxed);
@@ -260,6 +301,11 @@ impl ProgramState {
         while self.unreceived_messages.load(Ordering::Relaxed) != 0
             && self.msg_recv.wait_nonempty().await
         {
+            if let Some(None) = self.msg_recv.peek() {
+                // "empty" reply: nothing to handle
+                self.take().await;
+                continue;
+            }
             self.execute_one(procedure.statement(), program).await?;
         }
 
@@ -317,19 +363,20 @@ impl ProgramState {
                         // a failed reply is reported at the send, not at the recv that gets it
                         let reply = match client.get(s.value()).send().await {
                             Ok(ok) if let Err(e) = ok.error_for_status_ref() => {
-                                Err(ExecutorError::Reqwest(Arc::new(e)))
+                                Some(Err(ExecutorError::Reqwest(Arc::new(e))))
                             }
                             Ok(ok) => match ok.text().await {
+                                Ok(text) if text.trim() == "empty" => None,
                                 Ok(text) => match text.trim().parse::<i64>() {
-                                    Ok(n) => Ok(NumberChunk::new(n)),
-                                    Err(e) => Err(ExecutorError::ParseInt(e)),
+                                    Ok(n) => Some(Ok(NumberChunk::new(n))),
+                                    Err(e) => Some(Err(ExecutorError::ParseInt(e))),
                                 },
-                                Err(e) => Err(ExecutorError::Reqwest(Arc::new(e))),
+                                Err(e) => Some(Err(ExecutorError::Reqwest(Arc::new(e)))),
                             },
-                            Err(e) => Err(ExecutorError::Reqwest(Arc::new(e))),
+                            Err(e) => Some(Err(ExecutorError::Reqwest(Arc::new(e)))),
                         };
                         msg_send
-                            .send(reply.map_err(at))
+                            .send(reply.map(|reply| reply.map_err(at)))
                             .expect("unbounded channel sending failed, this should not happen");
                     });
                 }

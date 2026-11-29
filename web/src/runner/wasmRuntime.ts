@@ -33,6 +33,13 @@ export interface Session {
    * or a string if it can't run. Call once.
    */
   run(messages: BigInt64Array): Promise<void>
+  /** Put a message on the program's queue, e.g. one from another node. */
+  deliver(value: bigint): void
+  /** Keep the program waiting for messages, even with none on the way, until `release`. */
+  hold(): void
+  release(): void
+  /** Messages on the way or queued, counting each `hold`. Just the holds = idle. */
+  pending(): number
   free(): void
 }
 export interface RuntimeModule {
@@ -41,13 +48,14 @@ export interface RuntimeModule {
   check(source: string): void
   /** 1-based lines where a statement starts, ascending. Throws a ParseError. */
   statement_lines(source: string): Uint32Array
-  /** Parses `source`; throws a ParseError. */
+  /** Where every session's printed lines go; null drops them. */
+  set_output(onOutput: ((stream: 'print' | 'debug', text: string) => void) | null): void
+  /** Parses `source`, node `node`'s program (its requests carry an x-node header); throws a ParseError. */
   Session: new (
     source: string,
+    node: string,
     /** Paused before running `line`, or (null) running again. */
     onPause: (line: number | null) => void,
-    /** A line the program printed. */
-    onOutput: (stream: 'print' | 'debug', text: string) => void,
   ) => Session
   ParseError: abstract new (...args: never[]) => ParseError
   RuntimeError: abstract new (...args: never[]) => RuntimeError

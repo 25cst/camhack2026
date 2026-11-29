@@ -14,11 +14,16 @@ export type Verdict =
   | 'Internal Error'
   | 'Cancelled'
 
-export interface NetworkEntry {
+interface NetworkEntryBase {
   /** Ids are only unique within a run. */
   runId: number
   id: number
   case: number
+}
+
+/** A request the program sent with SEND. */
+export interface OutgoingEntry extends NetworkEntryBase {
+  direction: 'out'
   method: string
   url: string
   /** undefined while pending, null if the request failed outright. */
@@ -27,6 +32,18 @@ export interface NetworkEntry {
   error?: string
   durationMs?: number
 }
+
+/** A message put on a node's queue. */
+export interface IncomingEntry extends NetworkEntryBase {
+  direction: 'in'
+  /** The file (node) it was delivered to. */
+  to: string
+  /** The node that sent it with node://; undefined if it's from the test case. */
+  from?: string
+  value: string
+}
+
+export type NetworkEntry = OutgoingEntry | IncomingEntry
 
 /** A line a test case printed, with `print` or `debug`. */
 export interface LogLine {
@@ -65,6 +82,7 @@ export interface RunState {
   /** Compile error, crash or other run-level message. */
   message: string | null
   diagnostics: SourceDiagnostic[]
+  /** The network log: messages delivered and requests sent, in order. */
   requests: NetworkEntry[]
   /** Per test case; missing until the case starts (or if there's no diagram). */
   diagrams: Record<number, CaseDiagram>
@@ -177,14 +195,30 @@ function reducer(state: RunState, action: Action): RunState {
         ...state,
         requests: [
           ...state.requests,
-          { runId: state.runId, id: event.id, case: event.case, method: event.method, url: event.url },
+          { runId: state.runId, id: event.id, case: event.case, direction: 'out', method: event.method, url: event.url },
+        ],
+      }
+    case 'incoming':
+      return {
+        ...state,
+        requests: [
+          ...state.requests,
+          {
+            runId: state.runId,
+            id: event.id,
+            case: event.case,
+            direction: 'in',
+            to: event.to,
+            from: event.from,
+            value: event.value,
+          },
         ],
       }
     case 'response':
       return {
         ...state,
         requests: state.requests.map((r) =>
-          r.runId === state.runId && r.id === event.id
+          r.direction === 'out' && r.runId === state.runId && r.id === event.id
             ? { ...r, status: event.status, body: event.body, error: event.error, durationMs: event.durationMs }
             : r,
         ),

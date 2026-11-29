@@ -60,6 +60,20 @@ export const NetworkIcon = (p: IconProps) => (
   </Icon>
 )
 
+/** A message coming in: an arrow down into the node. */
+export const IncomingIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M17 7 7 17M15 17H7V9" />
+  </Icon>
+)
+
+/** A request going out. */
+export const OutgoingIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M7 17 17 7M9 7h8v8" />
+  </Icon>
+)
+
 // Drawn on GitHub's 16px Octicon grid. Rerun is its `sync` icon, as on its
 // Actions pages (https://primer.style/octicons, MIT licence).
 function Octicon({ children, ...props }: IconProps) {
