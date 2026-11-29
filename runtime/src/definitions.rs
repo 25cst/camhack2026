@@ -13,6 +13,7 @@ pub enum StatementVariant {
     Store(NumberExpr),
     Send(StringExpr),
     Print(NumberExpr),
+    Debug(NumberExpr),
     Invoke(StringChunk),
 }
 
