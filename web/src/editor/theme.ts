@@ -31,9 +31,9 @@ const editorTheme = EditorView.theme(
       color: '#6e7681',
       border: 'none',
     },
-    '.cm-lineNumbers .cm-gutterElement': { padding: '0 12px 0 16px', minWidth: '44px' },
+    '.cm-lineNumbers .cm-gutterElement': { padding: '0 6px 0 4px', minWidth: '24px' },
     '.cm-activeLineGutter': { backgroundColor: 'transparent', color: '#c6c6c6' },
-    '.cm-foldGutter .cm-gutterElement': { color: '#6e7681', padding: '0 4px' },
+    '.cm-foldGutter .cm-gutterElement': { color: '#6e7681', padding: '0 2px' },
     '.cm-foldPlaceholder': { backgroundColor: 'rgb(255 255 255 / 0.1)', border: 'none', color: '#d4d4d4' },
     '.cm-lint-marker': { width: '0.8em', height: '0.8em' },
 
@@ -43,7 +43,7 @@ const editorTheme = EditorView.theme(
       alignItems: 'center',
       justifyContent: 'center',
       width: '18px',
-      paddingLeft: '6px',
+      paddingLeft: '2px',
     },
     // Only lines with a statement can take a breakpoint; they show a faint dot on hover.
     '.cm-breakpoint-gutter .cm-gutterElement:has(.cm-breakable, .cm-breakpoint)': { cursor: 'pointer' },
