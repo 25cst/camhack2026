@@ -15,21 +15,23 @@ pub enum ErrorCat {
     IllegalSmt,
     IllegalExpr,
     DuplicateFunction,
-    ExpectedBlockOrElif
+    ExpectedBlockOrElif,
+    RegDisabled
 }
 impl ErrorData for ErrorCat {}
 
-pub fn tokens_to_ast(tokens: Vec<Token>) -> Result<Program, Error> {
-    AstGen::new(tokens).run()
+pub fn tokens_to_ast(tokens: Vec<Token>, flags: Flags) -> Result<Program, Error> {
+    AstGen::new(tokens, flags).run()
 }
 
 struct AstGen {
     tokens: Vec<Token>,
+    flags: Flags,
 }
 
 impl AstGen {
-    pub fn new(tokens: Vec<Token>) -> Self {
-        Self { tokens }
+    pub fn new(tokens: Vec<Token>, flags: Flags) -> Self {
+        Self { tokens, flags }
     }
 
     pub fn run(&self/* no reason for gluttony due to lack of mutable state*/) -> Result<Program, Error> {
@@ -114,13 +116,18 @@ impl AstGen {
             Ident(s) if s == "reg" => {
                 let i = self.expect_consume_t(i, Assign)?;
                 let (i, expr) = self.parse_number_expr(i)?;
-                Ok((
-                    i,
-                    Statement::new(
-                        t.lineno as u64, /* ffs */
-                        StatementVariant::Store(expr),
-                    ),
-                ))
+                if self.flags.disable_reg {
+                    ErrorCat::RegDisabled.with(t.region).into()
+                } else {
+                    Ok((
+                        i,
+                        Statement::new(
+                            t.lineno as u64, /* ffs */
+                            StatementVariant::Store(expr),
+                        ),
+                    ))
+                }
+                
             }
             Ident(s) if s == "send" => {
                 let (i, expr) = self.parse_string_expr(i)?;
@@ -285,8 +292,14 @@ impl AstGen {
                 let i = self.expect_consume_t(i, RPar)?;
                 Ok((i, ex))
             }
-            (i, _t, Number(n)) => Ok((i, NumberExpr::Literal(NumberChunk::new(*n)))),
-            (i, _, Ident(s)) if s == "reg" => Ok((i, NumberExpr::Reg)),
+            (i, _, Number(n)) => Ok((i, NumberExpr::Literal(NumberChunk::new(*n)))),
+            (i, t, Ident(s)) if s == "reg" => {
+                if self.flags.disable_reg {
+                    ErrorCat::RegDisabled.with(t.region).into()
+                } else {
+                    Ok((i, NumberExpr::Reg))
+                }
+            },
             (i, _, Ident(s)) if s == "recv" => Ok((i, NumberExpr::Recv)),
             (_, t, _) => ErrorCat::IllegalExpr.with(t.region).into(),
         }

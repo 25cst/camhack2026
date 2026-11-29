@@ -4,7 +4,7 @@ mod ast;
 mod common;
 mod lex;
 
-pub type Region = common::Region;
+pub use common::{Flags, Region};
 
 #[derive(Debug, Clone)]
 pub enum ErrorCat {
@@ -26,5 +26,10 @@ impl From<ast::Error> for Error {
 }
 
 pub fn parse(s: &String) -> Result<Program, Error> {
-    Ok(ast::tokens_to_ast(lex::lex(&s)?)?)
+    Ok(ast::tokens_to_ast(lex::lex(&s)?, Flags::new())?)
 }
+
+pub fn parse_with_flags(s: &String, flags: Flags) -> Result<Program, Error> {
+    Ok(ast::tokens_to_ast(lex::lex(&s)?, flags)?)
+}
+
