@@ -3,19 +3,20 @@ use std::collections::HashMap;
 use super::common::*;
 use super::lex::{Token, TokenData};
 use crate::definitions::*;
+use crate::parser::ast::ErrorCat::DuplicateFunction;
 use crate::parser::lex::TokenData::{
     Assign, Concat_, Divide, Eq, Ge, Gt, Ident, LBrace, LPar, Le, Lt, Minus, Neq, Number, Plus, RBrace, RPar, Str, Times,
 };
 
 pub type Error = ErrorWithRegion<ErrorCat>;
 pub enum ErrorCat {
-    IAmError,
     ExpectedProc,
     ExpectedIdent,
     UnexpectedEof,
     ExpectedToken(TokenData),
     IllegalSmt,
     IllegalExpr,
+    DuplicateFunction
 }
 impl ErrorData for ErrorCat {}
 
@@ -24,7 +25,7 @@ pub fn tokens_to_ast(tokens: Vec<Token>) -> Result<Program, Error> {
 }
 
 struct AstGen {
-    tokens: Vec<Token>, // f*** unicode
+    tokens: Vec<Token>,
 }
 
 impl AstGen {
@@ -34,13 +35,16 @@ impl AstGen {
 
     pub fn run(&self/* no reason for gluttony due to lack of mutable state*/) -> Result<Program, Error> {
         let mut i = 0usize;
-        let mut ps = Vec::new();
+        let mut namespace = HashMap::new();
         while !self.eof(i) {
             let (i2, name, p) = self.parse_procedure(i)?;
+            if namespace.contains_key(&name) {
+                return ErrorCat::DuplicateFunction.with(self.get(i).map(|t| t.region).unwrap_or(Region::new(0, 0))).into();
+            }
+            namespace.insert(name, p);
             i = i2;
-            ps.push((name, p));
         }
-        Ok(Program::new(HashMap::from_iter(ps.into_iter())))
+        Ok(Program::new(namespace))
     }
 
     fn parse_procedure(&self, mut i: usize) -> Result<(usize, StringChunk, Procedure), Error> {
@@ -48,7 +52,6 @@ impl AstGen {
         if let Ident(name) = &ident.data {
             i = i2;
             let (i, block) = self.parse_block(i)?;
-            // TODO!!!!!!!!!! lineno
             return Ok((i, StringChunk::new(name.clone()), Procedure::new(block)));
         }
         return ErrorCat::ExpectedProc.with(ident.region).into();
@@ -95,7 +98,6 @@ impl AstGen {
                             ),
                         )
                     };
-                // TODO: lineno!!!!!!!!!
                 Ok((
                     i,
                     Statement::new(
