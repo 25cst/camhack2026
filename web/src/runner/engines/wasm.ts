@@ -1,20 +1,26 @@
 import type { SourceFile } from '../protocol'
 import { checkSource, describeRuntimeError, loadRuntime, RuntimeMissingError } from '../wasmRuntime'
+import { splitExtension } from '../../lib/fileNames'
 import { EngineUnavailableError, type Engine } from './types'
 
 // The real engine: the Rust runtime (../../../../runtime) compiled to wasm.
 //
-// Every file is its own program (a node). For each test case, each node in
-// file-name order gets the case's `messages` on its queue and runs; the output
-// is everything the nodes printed, one line per `print`. Each node runs in a
-// Session, which stops at the breakpoints set in its file.
+// Every file is its own program (a node), each running in a Session, which
+// stops at the breakpoints set in its file. For each test case, every node gets
+// the case's `messages` on its queue, and they all run side by side; the output
+// is everything they printed, one line per `print`, in the order printed.
 //
-// Nodes run one after another, so they can't message each other yet; that
-// needs them running concurrently, plus a LocalServer (see ../network.ts) to
-// carry the messages.
+// Nodes message each other with `send "node://<name>/<value>"` (see nodeServer
+// in ../worker.ts), so a node with nothing to do may still get a message later.
+// Each node is held open while any node is busy, and the case ends once every
+// node is idle at once: all released together.
 //
 // SEND inside the runtime goes through reqwest → the worker's global `fetch`,
-// which worker.ts wraps for the network log, the diagram and the fake network.
+// which worker.ts wraps for the network log, the diagram, nodes and the fake
+// network.
+
+/** How often to look for every node being idle at once. */
+const IDLE_POLL_MS = 5
 
 async function runtime() {
   try {
@@ -58,34 +64,76 @@ export const wasmEngine: Engine = {
     const rt = await runtime()
     const messages = parseMessages(inputs.messages ?? Object.values(inputs)[0] ?? '[]')
     const output: string[] = []
-    for (const file of program as SourceFile[]) {
-      context.setNode(file.name)
-      const session = new rt.Session(
-        file.content,
-        (line) => context.paused(file.name, line),
-        (stream, text) => {
-          if (stream === 'print') output.push(text)
-          context.output(stream, text)
-        },
-      )
-      session.set_breakpoints(context.breakpoints(file.name))
-      context.attach(file.name, {
-        setBreakpoints: (lines) => session.set_breakpoints(lines),
-        resume: () => session.resume(),
-        step: () => session.step(),
-      })
-      try {
-        await session.run(messages)
-      } catch (e) {
-        // Runtime errors arrive as strings; anything else (e.g. a wasm trap) is unexpected.
-        if (typeof e === 'string') throw new Error(`${file.name}: ${describeRuntimeError(e)}`)
-        throw e
-      } finally {
-        context.attach(file.name, null)
-        session.free()
+    rt.set_output((stream, text) => {
+      if (stream === 'print') output.push(text)
+      context.output(stream, text)
+    })
+
+    const nodes = (program as SourceFile[]).map((file) => {
+      const node = {
+        file: file.name,
+        session: new rt.Session(file.content, file.name, (line) => {
+          node.paused = line !== null
+          context.paused(file.name, line)
+        }),
+        paused: false,
+        done: false,
       }
+      return node
+    })
+    const byName = new Map<string, (typeof nodes)[number]>()
+    for (const node of nodes) byName.set(splitExtension(node.file)[0], node)
+    for (const node of nodes) byName.set(node.file, node)
+    context.serveNodes((name, value) => {
+      const node = byName.get(name)
+      node?.session.deliver(value)
+      return node?.file ?? null
+    })
+
+    // A lone node can only hear from itself, and its own sends keep it waiting,
+    // so it needs no hold.
+    const hold = nodes.length > 1
+    let watcher: ReturnType<typeof setInterval> | undefined
+    if (hold) {
+      for (const node of nodes) node.session.hold()
+      // Between event-loop tasks, so no node is midway through anything.
+      watcher = setInterval(() => {
+        const idle = nodes.every((n) => n.done || (!n.paused && n.session.pending() === 1))
+        if (!idle) return
+        clearInterval(watcher)
+        for (const node of nodes) if (!node.done) node.session.release()
+      }, IDLE_POLL_MS)
     }
-    context.setNode(null)
+
+    try {
+      await Promise.all(
+        nodes.map(async (node) => {
+          for (const m of messages) context.incoming(node.file, String(m))
+          node.session.set_breakpoints(context.breakpoints(node.file))
+          context.attach(node.file, {
+            setBreakpoints: (lines) => node.session.set_breakpoints(lines),
+            resume: () => node.session.resume(),
+            step: () => node.session.step(),
+          })
+          try {
+            await node.session.run(messages)
+          } catch (e) {
+            // Runtime errors arrive as strings; anything else (e.g. a wasm trap) is unexpected.
+            if (typeof e === 'string') throw new Error(`${node.file}: ${describeRuntimeError(e)}`)
+            throw e
+          } finally {
+            node.done = true
+            context.attach(node.file, null)
+          }
+        }),
+      )
+    } finally {
+      // After an error the other nodes may still be running; they print nowhere now.
+      clearInterval(watcher)
+      context.serveNodes(null)
+      rt.set_output(null)
+      for (const node of nodes) node.session.free()
+    }
     return output.join('\n')
   },
 }

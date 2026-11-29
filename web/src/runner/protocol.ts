@@ -90,6 +90,11 @@ export type WorkerEvent =
   | { type: 'diagram'; case: number; diagram: Diagram; requests: number }
   /** The diagram script threw; requests to it fail from here on in this case. */
   | { type: 'diagram-error'; case: number; message: string }
+  /**
+   * A message put on node `to`'s queue: from the test case, or from node
+   * `from` with node://. Shares ids with requests.
+   */
+  | { type: 'incoming'; case: number; id: number; to: string; from?: string; value: string }
   | { type: 'request'; case: number; id: number; method: string; url: string }
   | {
       type: 'response'

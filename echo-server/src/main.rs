@@ -16,7 +16,11 @@ async fn delay_handler(Path((delay, value)): Path<(u64, String)>) -> String {
 
 #[tokio::main]
 async fn main() {
-    let addr = std::env::var("ECHO_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".to_string());
+    // ECHO_ADDR (full host:port) wins over ECHO_PORT (port only, on 127.0.0.1)
+    let addr = std::env::var("ECHO_ADDR").unwrap_or_else(|_| {
+        let port = std::env::var("ECHO_PORT").unwrap_or_else(|_| "8080".to_string());
+        format!("127.0.0.1:{port}")
+    });
 
     // mirrors any origin, method and header, allows credentials and private network access
     let cors = CorsLayer::very_permissive().allow_private_network(true);
