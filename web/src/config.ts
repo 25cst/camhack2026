@@ -1,1 +1,1 @@
-export const SITE_NAME = 'camhack'
+export const SITE_NAME = 'Echo Lang'
