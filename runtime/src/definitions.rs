@@ -20,6 +20,7 @@ pub enum StatementVariant {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NumberExpr {
     Literal(NumberChunk),
+    Constant(StringChunk),
     Reg,
     Recv,
     BitwiseAnd(Box<NumberExpr>, Box<NumberExpr>),
@@ -59,6 +60,7 @@ pub struct StringChunk(String);
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Program {
     procedures: HashMap<StringChunk, Procedure>,
+    pub(crate) constants: HashMap<StringChunk, StringExpr>  // it's pub, fight me
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -99,8 +101,8 @@ impl StringChunk {
 }
 
 impl Program {
-    pub fn new(procedures: HashMap<StringChunk, Procedure>) -> Self {
-        Self { procedures }
+    pub fn new(procedures: HashMap<StringChunk, Procedure>, constants: HashMap<StringChunk, StringExpr>) -> Self {
+        Self { procedures, constants }
     }
 
     pub fn procedures(&self) -> &HashMap<StringChunk, Procedure> {
