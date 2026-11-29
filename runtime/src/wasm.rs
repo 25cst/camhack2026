@@ -1,0 +1,60 @@
+//! JavaScript bindings, built with `wasm-pack build --target web`.
+
+use wasm_bindgen::prelude::*;
+
+use crate::{
+    definitions::{NumberChunk, Program},
+    executor::ProgramState,
+    parser,
+};
+
+/// A parse error. `start` and `end` are offsets in Unicode code points (not
+/// UTF-16 units), `end` exclusive.
+#[wasm_bindgen]
+pub struct ParseError {
+    pub start: usize,
+    pub end: usize,
+    message: String,
+}
+
+#[wasm_bindgen]
+impl ParseError {
+    #[wasm_bindgen(getter)]
+    pub fn message(&self) -> String {
+        self.message.clone()
+    }
+}
+
+fn parse(source: &String) -> Result<Program, ParseError> {
+    parser::parse(source).map_err(|e| ParseError {
+        start: e.region.start,
+        end: e.region.end,
+        message: format!("{:?}", e.data),
+    })
+}
+
+/// Parse without running. Throws a `ParseError`.
+#[wasm_bindgen]
+pub fn check(source: String) -> Result<(), ParseError> {
+    parse(&source).map(|_| ())
+}
+
+/// Parse and run a program to completion, with `messages` already waiting in
+/// its queue. Throws a `ParseError` if it doesn't parse, or a string if it
+/// fails at runtime.
+#[wasm_bindgen]
+pub async fn run(source: String, messages: Vec<i64>) -> Result<(), JsValue> {
+    let program = parse(&source)?;
+    let mut state = ProgramState::new();
+    let sender = state.get_sender();
+    for m in messages {
+        sender
+            .send(Ok(NumberChunk::new(m)))
+            .await
+            .map_err(|e| JsValue::from_str(&format!("{e:?}")))?;
+    }
+    state
+        .execute(&program)
+        .await
+        .map_err(|e| JsValue::from_str(&format!("{e:?}")))
+}

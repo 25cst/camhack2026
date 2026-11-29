@@ -197,7 +197,7 @@ impl ProgramState {
                     let s = str_expr.evaluate(self).await?;
                     self.unreceived_messages.fetch_add(1, Ordering::Relaxed);
                     let msg_send = self.msg_send.clone();
-                    tokio::spawn(async move {
+                    crate::platform::spawn(async move {
                         match client.get(s.value()).send().await {
                             Ok(ok) if let Err(e) = ok.error_for_status_ref() => {
                                 msg_send.send(Err(ExecutorError::Reqwest(Arc::new(e))))
@@ -262,6 +262,7 @@ impl NumberExpr {
             | Self::BitwiseOr(a, b)
             | Self::BitwiseXor(a, b)
             | Self::Eq(a, b)
+            | Self::Neq(a, b)
             | Self::Gt(a, b)
             | Self::Lt(a, b)
             | Self::Geq(a, b)
@@ -279,6 +280,7 @@ impl NumberExpr {
                     Self::BitwiseOr(..) => a | b,
                     Self::BitwiseXor(..) => a ^ b,
                     Self::Eq(..) => (a == b) as i64,
+                    Self::Neq(..) => (a != b) as i64,
                     Self::Gt(..) => (a > b) as i64,
                     Self::Lt(..) => (a < b) as i64,
                     Self::Geq(..) => (a >= b) as i64,
