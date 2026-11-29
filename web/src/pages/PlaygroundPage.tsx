@@ -4,11 +4,13 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-route
 import { CodeIcon, DiagramIcon, FolderIcon, Logo, NetworkIcon, TerminalIcon } from '../components/icons'
 import { PanelHeader, PanelShell, type TabSpec } from '../components/PanelHeader'
 import type { EditorHandle } from '../editor/CodeEditor'
+import { splitExtension } from '../lib/fileNames'
 import { keys, load } from '../lib/storage'
 import { useIsMobile } from '../lib/useMediaQuery'
-import { blankProject, getProject, type Project } from '../playground'
+import { getProject, type Project } from '../playground'
 import { OutputView } from '../playground/OutputView'
 import { ProjectDrawer } from '../playground/ProjectDrawer'
+import { useUserProjects } from '../playground/userProjects'
 import { loadNetworkSettings } from '../runner/network'
 import type { Breakpoints } from '../runner/protocol'
 import { engineFromUrl } from '../runner/runner'
@@ -36,7 +38,10 @@ const NO_TIME_LIMIT_MS = 2 ** 31 - 1
 export function PlaygroundPage() {
   const { project: id } = useParams()
   const { search } = useLocation()
-  const project = getProject(id)
+  const mine = useUserProjects()
+  // /playground is "My project"; once that's deleted, the first of the others.
+  const project = id ? (mine.find((p) => p.id === id) ?? getProject(id)) : mine.find((p) => p.id === '')
+  if (!id && !project) return <Navigate to={{ pathname: `/playground/${mine[0].id}`, search }} replace />
   if (!project) return <Navigate to={{ pathname: '/playground', search }} replace />
   // Keyed so every piece of state resets when switching projects.
   return <Playground key={project.slug} project={project} />
@@ -44,7 +49,7 @@ export function PlaygroundPage() {
 
 function Playground({ project }: { project: Project }) {
   const navigate = useNavigate()
-  const { search } = useLocation()
+  const { search, state } = useLocation()
   const isMobile = useIsMobile()
   const editor = useRef<EditorHandle>(null)
   const files = useWorkspaceFiles(project, editor)
@@ -55,17 +60,25 @@ function Playground({ project }: { project: Project }) {
     breakpoints.current = b
     setBreakpoints(b)
   }
-  const [messages, setMessages] = useState('[]')
-  const inputs = { messages }
+  // One input, put on the queue of the node it names: the first file's unless picked.
+  const [input, setInput] = useState({ node: '', value: '[]' })
+  const nodes = files.names.map((name) => splitExtension(name)[0])
+  const inputNode = nodes.includes(input.node) ? input.node : nodes[0]
+  const inputs = { [inputNode]: input.value }
 
-  // Arriving at an untouched blank project, show what else there is.
+  // Arriving at an untouched blank project, show what else there is (but not
+  // when it was just picked from the list).
+  const picked = (state as { picked?: boolean } | null)?.picked
   const [drawerOpen, setDrawerOpen] = useState(
-    () => project === blankProject && load<unknown>(keys.files(project.slug), null) === null,
+    () => !picked && project.id === '' && load<unknown>(keys.files(project.slug), null) === null,
   )
   const closeDrawer = useCallback(() => setDrawerOpen(false), [setDrawerOpen])
   const openProject = (p: Project) => {
     setDrawerOpen(false)
-    if (p.slug !== project.slug) navigate({ pathname: p.id ? `/playground/${p.id}` : '/playground', search })
+    if (p.slug !== project.slug) navigate({ pathname: p.id ? `/playground/${p.id}` : '/playground', search }, { state: { picked: true } })
+  }
+  const onDeleted = (p: Project) => {
+    if (p.slug === project.slug) navigate({ pathname: '/playground', search }, { replace: true, state: { picked: true } })
   }
 
   // -------------------------------------------------------------- tabs
@@ -101,7 +114,7 @@ function Playground({ project }: { project: Project }) {
   useDebugKeys(run.paused !== null, debug)
 
   // -------------------------------------------------------------- views
-  /** The run's only case, unless the messages have been edited since. */
+  /** The run's only case, unless the input has been edited since. */
   const ran = caseRun(run, 0, inputs)
   const codePane = (
     <CodePane
@@ -116,7 +129,17 @@ function Playground({ project }: { project: Project }) {
   let outputBody
   switch (outputTab) {
     case 'output':
-      outputBody = <OutputView project={project} messages={messages} onMessagesChange={setMessages} run={run} caseRun={ran} />
+      outputBody = (
+        <OutputView
+          project={project}
+          nodes={nodes}
+          inputNode={inputNode}
+          input={input.value}
+          onInputChange={(node, value) => setInput({ node, value })}
+          run={run}
+          caseRun={ran}
+        />
+      )
       break
     case 'network':
       outputBody = (
@@ -171,7 +194,15 @@ function Playground({ project }: { project: Project }) {
       <SettingsLink />
     </header>
   )
-  const drawer = <ProjectDrawer open={drawerOpen} current={project} onOpenProject={openProject} onClose={closeDrawer} />
+  const drawer = (
+    <ProjectDrawer
+      open={drawerOpen}
+      current={project}
+      onOpenProject={openProject}
+      onDeleted={onDeleted}
+      onClose={closeDrawer}
+    />
+  )
 
   if (isMobile) {
     return (

@@ -20,5 +20,6 @@ files: clock, dff0, dff1       # tab order (no extension); the rest follow alpha
 ---
 ```
 
-A playground run has a single case with the `messages =` input from the
-Output tab, and no time limit: it goes on until every node is idle, or Stop.
+A playground run has a single case with the one input from the Output tab,
+put on the queue of the node picked there (the first file by default), and
+no time limit: it goes on until every node is idle, or Stop.

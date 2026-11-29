@@ -7,8 +7,8 @@ import { EngineUnavailableError, ProgramError, type Engine } from './types'
 //
 // Every file is its own program (a node), each running in a Session, which
 // stops at the breakpoints set in its file. For each test case, a node gets the
-// input named after it (`a` for a.echo) on its queue, the first file also gets
-// `messages`, and they all run side by side. The output is everything they
+// input named after it (`a` for a.echo) on its queue, and they all run side
+// by side. The output is everything they
 // printed, one line per `print`, in the order printed. With more than one file
 // each line starts with the node's name, `[a] 7` (see judge.ts).
 //
@@ -33,7 +33,7 @@ async function runtime() {
   }
 }
 
-/** Parse the `messages` input, e.g. `[1, -2, 3]`, without losing i64 precision. */
+/** Parse a node's input, e.g. `[1, -2, 3]`, without losing i64 precision. */
 function parseMessages(raw: string): BigInt64Array {
   let parsed: unknown
   try {
@@ -73,11 +73,10 @@ export const wasmEngine: Engine = {
       context.output(stream, line)
     })
 
-    const nodes = files.map((file, i) => {
-      const own = inputs[splitExtension(file.name)[0]]
+    const nodes = files.map((file) => {
       const node = {
         file: file.name,
-        messages: parseMessages(own ?? (i === 0 ? inputs.messages : undefined) ?? '[]'),
+        messages: parseMessages(inputs[splitExtension(file.name)[0]] ?? '[]'),
         session: new rt.Session(file.content, file.name, (line) => {
           node.paused = line !== null
           context.paused(file.name, line)

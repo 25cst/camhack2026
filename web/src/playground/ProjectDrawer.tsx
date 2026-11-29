@@ -1,26 +1,80 @@
-import { useEffect } from 'react'
-import { CloseIcon, FolderIcon } from '../components/icons'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { CloseIcon, CopyIcon, FolderIcon, MenuIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/icons'
 import { plural } from '../lib/plural'
-import { blankProject, demoProjects, type Project } from '.'
+import { restoreFiles } from '../workspace/savedFiles'
+import { demoProjects, type Project } from '.'
+import { copyProject, createProject, deleteProject, renameProject, untitled, useUserProjects } from './userProjects'
 
 interface Props {
   open: boolean
   current: Project
   onOpenProject(project: Project): void
+  /** Called after one of the player's projects is deleted. */
+  onDeleted(project: Project): void
   onClose(): void
 }
 
 /**
  * The project list, sliding in over the left of the workspace. Picking a
- * project opens it; Escape or a click outside closes the list.
+ * project opens it; Escape or a click outside closes the list. Each project's
+ * menu renames, copies or deletes the player's own, and copies a demo.
  */
-export function ProjectDrawer({ open, current, onOpenProject, onClose }: Props) {
+export function ProjectDrawer({ open, current, onOpenProject, onDeleted, onClose }: Props) {
+  const mine = useUserProjects()
+  /** The project being renamed, or 'new' while naming a new one. */
+  const [chosen, setEditing] = useState<string | null>(null)
+  const editing = open ? chosen : null
+  /** The project whose menu is open. */
+  const [menuOpen, setMenu] = useState<string | null>(null)
+  const menu = open ? menuOpen : null
+
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.target instanceof HTMLInputElement) return
+      if (menu) setMenu(null)
+      else onClose()
+    }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  }, [open, menu, onClose])
+
+  const actions = (p: Project, own: boolean): MenuAction[] => {
+    const copy: MenuAction = {
+      label: own ? 'Copy' : 'Copy to your projects',
+      icon: CopyIcon,
+      run: () => setEditing(copyProject(p).slug),
+    }
+    if (!own) return [copy]
+    return [
+      { label: 'Rename', icon: PencilIcon, run: () => setEditing(p.slug) },
+      copy,
+      {
+        label: 'Delete',
+        icon: TrashIcon,
+        danger: true,
+        run: () => {
+          if (!window.confirm(`Delete ${p.title} and its files? This can't be undone.`)) return
+          deleteProject(p)
+          onDeleted(p)
+        },
+      },
+    ]
+  }
+
+  const row = (p: Project, own: boolean) => (
+    <ProjectRow
+      key={p.slug}
+      project={p}
+      files={own ? restoreFiles(p).length : p.files.length}
+      active={p.slug === current.slug}
+      onOpen={() => onOpenProject(p)}
+      onRename={own ? () => setEditing(p.slug) : undefined}
+      actions={actions(p, own)}
+      menuOpen={menu === p.slug}
+      onMenu={(o) => setMenu(o ? p.slug : null)}
+    />
+  )
 
   return (
     <div className={`absolute inset-0 z-30 ${open ? '' : 'pointer-events-none'}`} aria-hidden={!open}>
@@ -50,16 +104,42 @@ export function ProjectDrawer({ open, current, onOpenProject, onClose }: Props) 
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          <div className="flex items-center justify-between pr-1">
+            <Heading>Your projects</Heading>
+            <button
+              type="button"
+              onClick={() => setEditing('new')}
+              className="flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs font-medium text-label-2 hover:bg-fill-3 hover:text-label-1"
+            >
+              <PlusIcon className="size-3.5" />
+              New project
+            </button>
+          </div>
+          {mine.map((p) =>
+            editing === p.slug ? (
+              <NameInput
+                key={p.slug}
+                initial={p.title}
+                onDone={(title) => {
+                  setEditing(null)
+                  if (title) renameProject(p.id, title)
+                }}
+              />
+            ) : (
+              row(p, true)
+            ),
+          )}
+          {editing === 'new' && (
+            <NameInput
+              initial={untitled()}
+              onDone={(title) => {
+                setEditing(null)
+                if (title) onOpenProject(createProject(title))
+              }}
+            />
+          )}
           <Heading>Demos</Heading>
-          {demoProjects.map((p) => (
-            <ProjectRow key={p.slug} project={p} active={p.slug === current.slug} onOpen={() => onOpenProject(p)} />
-          ))}
-          <Heading>Start from scratch</Heading>
-          <ProjectRow
-            project={blankProject}
-            active={current.slug === blankProject.slug}
-            onOpen={() => onOpenProject(blankProject)}
-          />
+          {demoProjects.map((p) => row(p, false))}
         </div>
         <p className="shrink-0 border-t border-border px-4 py-3 text-xs text-label-3">
           Edits are saved in this browser, separately for each project.
@@ -73,19 +153,131 @@ function Heading({ children }: { children: string }) {
   return <h3 className="px-2 pt-2 pb-1.5 text-xs font-medium text-label-3">{children}</h3>
 }
 
-function ProjectRow({ project, active, onOpen }: { project: Project; active: boolean; onOpen(): void }) {
+/** Names a project: Enter or leaving the box saves, Escape cancels (null). */
+function NameInput({ initial, onDone }: { initial: string; onDone(title: string | null): void }) {
+  const [value, setValue] = useState(initial)
+  const done = useRef(false)
+  const finish = (title: string | null) => {
+    if (done.current) return
+    done.current = true
+    onDone(title)
+  }
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-current={active}
-      className={`mb-1 block w-full rounded-lg px-3 py-2.5 text-left ${active ? 'bg-fill-3' : 'hover:bg-fill-2'}`}
+    <input
+      autoFocus
+      value={value}
+      aria-label="Project name"
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => finish(value.trim() || null)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') finish(value.trim() || null)
+        if (e.key === 'Escape') finish(null)
+      }}
+      className="mb-1 block w-full rounded-lg border border-blue-s bg-fill-3 px-3 py-2.5 font-medium text-label-1 outline-none"
+    />
+  )
+}
+
+interface MenuAction {
+  label: string
+  icon(props: { className?: string }): ReactNode
+  danger?: boolean
+  run(): void
+}
+
+function ProjectRow({
+  project,
+  files,
+  active,
+  onOpen,
+  onRename,
+  actions,
+  menuOpen,
+  onMenu,
+}: {
+  project: Project
+  files: number
+  active: boolean
+  onOpen(): void
+  onRename?(): void
+  actions: MenuAction[]
+  menuOpen: boolean
+  onMenu(open: boolean): void
+}) {
+  return (
+    <div className="relative mb-1">
+      <button
+        type="button"
+        onClick={onOpen}
+        onDoubleClick={onRename}
+        aria-current={active}
+        title={onRename && 'Double-click to rename'}
+        className={`block w-full rounded-lg py-2.5 pr-10 pl-3 text-left ${active ? 'bg-fill-3' : 'hover:bg-fill-2'}`}
+      >
+        <div className="flex items-baseline gap-2">
+          <span className="truncate font-medium text-label-1">{project.title}</span>
+          <span className="ml-auto shrink-0 text-xs text-label-3">{plural(files, 'file')}</span>
+        </div>
+        {project.summary && <div className="mt-0.5 text-[13px] leading-5 text-label-2">{project.summary}</div>}
+      </button>
+      <button
+        type="button"
+        data-project-menu
+        onClick={() => onMenu(!menuOpen)}
+        aria-label={`${project.title} menu`}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        title="Rename, copy or delete"
+        className={`absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-[5px] text-label-2 hover:bg-fill-3 hover:text-label-1 ${
+          menuOpen ? 'bg-fill-3 text-label-1' : ''
+        }`}
+      >
+        <MenuIcon className="size-4" />
+      </button>
+      {menuOpen && <ProjectMenu actions={actions} onClose={() => onMenu(false)} />}
+    </div>
+  )
+}
+
+function ProjectMenu({ actions, onClose }: { actions: MenuAction[]; onClose(): void }) {
+  const menu = useRef<HTMLDivElement>(null)
+
+  useEffect(() => menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(), [])
+
+  useEffect(() => {
+    const onPointer = (e: PointerEvent) => {
+      const target = e.target as Element
+      // The toggle buttons handle their own clicks.
+      if (!menu.current?.contains(target) && !target.closest('[data-project-menu]')) onClose()
+    }
+    document.addEventListener('pointerdown', onPointer)
+    return () => document.removeEventListener('pointerdown', onPointer)
+  }, [onClose])
+
+  return (
+    <div
+      ref={menu}
+      role="menu"
+      className="absolute top-9 right-1.5 z-10 min-w-44 rounded-lg bg-layer-pop p-1 shadow-[0_4px_16px_rgb(0_0_0/0.5)]"
     >
-      <div className="flex items-baseline gap-2">
-        <span className="font-medium text-label-1">{project.title}</span>
-        <span className="ml-auto shrink-0 text-xs text-label-3">{plural(project.files.length, 'file')}</span>
-      </div>
-      {project.summary && <div className="mt-0.5 text-[13px] leading-5 text-label-2">{project.summary}</div>}
-    </button>
+      {actions.map(({ label, icon: Icon, danger, run }) => (
+        <button
+          key={label}
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onClose()
+            run()
+          }}
+          className={`flex h-8 w-full items-center gap-2 rounded-[5px] px-2 text-[13px] whitespace-nowrap outline-none hover:bg-fill-3 focus-visible:bg-fill-3 ${
+            danger ? 'text-red-s' : 'text-label-2 hover:text-label-1'
+          }`}
+        >
+          <Icon className="size-3.5" />
+          {label}
+        </button>
+      ))}
+    </div>
   )
 }

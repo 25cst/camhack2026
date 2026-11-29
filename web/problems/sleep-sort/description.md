@@ -19,7 +19,7 @@ answers with `<value>` after `<ms>` milliseconds, and like every reply to a `sen
 **Example 1:**
 
 ```
-Input: messages = [3,1,2]
+Input: node-0 = [3,1,2]
 Output:
 1
 2
@@ -29,7 +29,7 @@ Output:
 **Example 2:**
 
 ```
-Input: messages = [5,0,5,3]
+Input: node-0 = [5,0,5,3]
 Output:
 0
 3

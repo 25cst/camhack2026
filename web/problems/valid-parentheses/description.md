@@ -27,7 +27,7 @@ Your program only has one register, so the whole stack has to fit in a single 64
 **Example 1:**
 
 ```
-Input: messages = [40,41,0]
+Input: node-0 = [40,41,0]
 Output: true
 Explanation: s = "()"
 ```
@@ -35,7 +35,7 @@ Explanation: s = "()"
 **Example 2:**
 
 ```
-Input: messages = [40,41,91,93,123,125,0]
+Input: node-0 = [40,41,91,93,123,125,0]
 Output: true
 Explanation: s = "()[]{}"
 ```
@@ -43,7 +43,7 @@ Explanation: s = "()[]{}"
 **Example 3:**
 
 ```
-Input: messages = [40,93,0]
+Input: node-0 = [40,93,0]
 Output: false
 Explanation: s = "(]". The ')' that would close '(' is a ']' instead.
 ```
@@ -51,7 +51,7 @@ Explanation: s = "(]". The ')' that would close '(' is a ']' instead.
 **Example 4:**
 
 ```
-Input: messages = [91,40,41,93,0]
+Input: node-0 = [91,40,41,93,0]
 Output: true
 Explanation: s = "([])"
 ```

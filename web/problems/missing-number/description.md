@@ -13,7 +13,7 @@ As in [Sleep Sort](/problems/sleep-sort), the echo server `https://<ms>.echo-ser
 **Example 1:**
 
 ```
-Input: messages = [3,0,1]
+Input: node-0 = [3,0,1]
 Output: 2
 Explanation: n = 3, so the numbers are in [0, 3]. 2 is missing.
 ```
@@ -21,7 +21,7 @@ Explanation: n = 3, so the numbers are in [0, 3]. 2 is missing.
 **Example 2:**
 
 ```
-Input: messages = [0,1]
+Input: node-0 = [0,1]
 Output: 2
 Explanation: n = 2, so the numbers are in [0, 2]. 2 is missing.
 ```
@@ -29,7 +29,7 @@ Explanation: n = 2, so the numbers are in [0, 2]. 2 is missing.
 **Example 3:**
 
 ```
-Input: messages = [9,6,4,2,3,5,7,0,1]
+Input: node-0 = [9,6,4,2,3,5,7,0,1]
 Output: 8
 ```
 

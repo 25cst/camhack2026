@@ -25,21 +25,27 @@ function heading(run: RunState, r: CaseRun | null): { text: string; color: strin
 }
 
 /**
- * The playground's messages input, and everything the run printed, as it
+ * The playground's input, and everything the run printed, as it
  * prints it. Before the first run, the project's description.
  */
 export function OutputView({
   project,
-  messages,
-  onMessagesChange,
+  nodes,
+  inputNode,
+  input,
+  onInputChange,
   run,
   caseRun,
 }: {
   project: Project
-  messages: string
-  onMessagesChange(value: string): void
+  /** Every node's name (its file name without the extension). */
+  nodes: string[]
+  /** The node the input goes to. */
+  inputNode: string
+  input: string
+  onInputChange(node: string, value: string): void
   run: RunState
-  /** The run's only case; null before it starts, or once the messages are edited. */
+  /** The run's only case; null before it starts, or once the input is edited. */
   caseRun: CaseRun | null
 }) {
   const [showDebug, setShowDebug] = useState(true)
@@ -75,10 +81,30 @@ export function OutputView({
         </div>
       )}
 
-      <Field label="messages =" aside={<span className="font-normal text-label-3">put on the first file's queue at the start</span>}>
+      <Field
+        label={`${inputNode} =`}
+        aside={
+          <label className="flex items-center gap-1.5 font-normal text-label-3">
+            put on the queue of
+            <select
+              value={inputNode}
+              onChange={(e) => onInputChange(e.target.value, input)}
+              aria-label="Node the input goes to"
+              className="rounded-[5px] bg-fill-3 px-1.5 py-0.5 font-mono text-label-1 outline-none focus:ring-1 focus:ring-blue-s"
+            >
+              {nodes.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+            at the start
+          </label>
+        }
+      >
         <input
-          value={messages}
-          onChange={(e) => onMessagesChange(e.target.value)}
+          value={input}
+          onChange={(e) => onInputChange(inputNode, e.target.value)}
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"

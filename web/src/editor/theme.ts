@@ -31,11 +31,10 @@ const editorTheme = EditorView.theme(
       color: '#6e7681',
       border: 'none',
     },
-    '.cm-lineNumbers .cm-gutterElement': { padding: '0 6px 0 4px', minWidth: '24px' },
+    '.cm-lineNumbers .cm-gutterElement': { padding: '0 0 0 4px', minWidth: '20px' },
     '.cm-activeLineGutter': { backgroundColor: 'transparent', color: '#c6c6c6' },
     '.cm-foldGutter .cm-gutterElement': { color: '#6e7681', padding: '0 2px' },
     '.cm-foldPlaceholder': { backgroundColor: 'rgb(255 255 255 / 0.1)', border: 'none', color: '#d4d4d4' },
-    '.cm-lint-marker': { width: '0.8em', height: '0.8em' },
 
     // Breakpoints and the paused line, in VS Code's colours.
     '.cm-breakpoint-gutter .cm-gutterElement': {

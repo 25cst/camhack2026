@@ -15,7 +15,7 @@ The echo server `https://<ms>.echo-server.siri.ws/<value>` answers with `<value>
 **Example 1:**
 
 ```
-Input: messages = [100,4,20,1,3,2]
+Input: node-0 = [100,4,20,1,3,2]
 Output: 4
 Explanation: The longest run is 1, 2, 3, 4.
 ```
@@ -23,7 +23,7 @@ Explanation: The longest run is 1, 2, 3, 4.
 **Example 2:**
 
 ```
-Input: messages = [0,3,7,2,5,8,4,6,0,1]
+Input: node-0 = [0,3,7,2,5,8,4,6,0,1]
 Output: 9
 Explanation: 0 to 8.
 ```
@@ -31,7 +31,7 @@ Explanation: 0 to 8.
 **Example 3:**
 
 ```
-Input: messages = [1,0,1,2]
+Input: node-0 = [1,0,1,2]
 Output: 3
 ```
 

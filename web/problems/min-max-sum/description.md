@@ -13,7 +13,7 @@ One register can't hold all three: the smallest and largest values take 30 bits 
 **Nodes:**
 
 - Every file is a node with its own register. `min`, `max` and `sum` each get their own copy of the input.
-- The Testcase tab shows each copy as its own input (`min = …, max = … and sum = …`). The examples below show the input once, as `messages`.
+- The Testcase tab shows each copy as its own input (`min = …, max = … and sum = …`). The examples below show the input once, as `min = max = sum`.
 - `send "node://<name>/<value>"` puts `<value>` on the queue of the node `<name>` (its file name without `.echo`).
 - Messages from other nodes always arrive after all of the input, but not always in the order they were sent.
 - Each line of output starts with the node that printed it. Each node's lines must be in order, but lines from different nodes can come in any order.
@@ -21,7 +21,7 @@ One register can't hold all three: the smallest and largest values take 30 bits 
 **Example 1:**
 
 ```
-Input: messages = [5,3,9,1,0]
+Input: min = max = sum = [5,3,9,1,0]
 Output:
 [min] 1
 [max] 9
@@ -31,7 +31,7 @@ Output:
 **Example 2:**
 
 ```
-Input: messages = [7,0]
+Input: min = max = sum = [7,0]
 Output:
 [min] 7
 [max] 7

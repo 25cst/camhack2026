@@ -15,7 +15,7 @@ The echo server `https://<ms>.echo-server.siri.ws/<value>` answers with `<value>
 **Example 1:**
 
 ```
-Input: messages = [2,3,2,1,5,6,4]
+Input: node-0 = [2,3,2,1,5,6,4]
 Output: 5
 Explanation: k = 2 and nums = [3,2,1,5,6,4]. Sorted from largest, that's 6, 5, 4, ...
 ```
@@ -23,7 +23,7 @@ Explanation: k = 2 and nums = [3,2,1,5,6,4]. Sorted from largest, that's 6, 5, 4
 **Example 2:**
 
 ```
-Input: messages = [4,3,2,3,1,2,4,5,5,6]
+Input: node-0 = [4,3,2,3,1,2,4,5,5,6]
 Output: 4
 Explanation: Sorted from largest: 6, 5, 5, 4, ...
 ```

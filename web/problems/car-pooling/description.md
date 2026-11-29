@@ -17,7 +17,7 @@ The echo server `https://<ms>.echo-server.siri.ws/<value>` answers with `<value>
 **Example 1:**
 
 ```
-Input: messages = [4,2,1,5,3,3,7]
+Input: node-0 = [4,2,1,5,3,3,7]
 Output: false
 Explanation: capacity = 4, trips = [[2,1,5],[3,3,7]]. Between kilometres 3 and 5 there are 5 people.
 ```
@@ -25,14 +25,14 @@ Explanation: capacity = 4, trips = [[2,1,5],[3,3,7]]. Between kilometres 3 and 5
 **Example 2:**
 
 ```
-Input: messages = [5,2,1,5,3,3,7]
+Input: node-0 = [5,2,1,5,3,3,7]
 Output: true
 ```
 
 **Example 3:**
 
 ```
-Input: messages = [3,2,1,5,3,5,7]
+Input: node-0 = [3,2,1,5,3,5,7]
 Output: true
 Explanation: The first 2 people get off at 5 just as the other 3 get on.
 ```

@@ -35,6 +35,8 @@ export interface LanguageDefinition {
   procedureDefinition: RegExp
   /** Text before the cursor that means "a procedure name goes here". */
   procedureReference: RegExp
+  /** Matches a constant declaration line; group 1 is the name, group 2 the value. */
+  constantDefinition: RegExp
   operators: RegExp
 }
 
@@ -59,6 +61,12 @@ export const language: LanguageDefinition = {
       info: 'debug <string>\n\nWrite a line to the Debug output, which the judge ignores.\nParts are joined with `..`: debug "reg is " .. reg',
     },
     { label: 'invoke', detail: 'statement', info: 'invoke <procedure>\n\nRun another procedure.' },
+    {
+      label: 'const',
+      detail: 'declaration',
+      info: 'const NAME = <value>\n\nA value worked out once before the program starts, outside any procedure. It can use other constants but not reg or recv.',
+      snippet: 'const ${NAME} = ${}',
+    },
   ],
 
   assignments: [{ label: 'reg', detail: 'assign', info: 'reg = <number>\n\nWrite the register.', snippet: 'reg = ${}' }],
@@ -99,5 +107,6 @@ export const language: LanguageDefinition = {
 
   procedureDefinition: /^\s*([A-Za-z_]\w*)\s*\{/,
   procedureReference: /\binvoke\s+\w*$/,
+  constantDefinition: /^\s*const\s+([A-Za-z_]\w*)\s*=\s*(.*?)\s*(?:#.*)?$/,
   operators: /^(?:\.\.|==|!=|<=|>=|[-+*/<>=])/,
 }

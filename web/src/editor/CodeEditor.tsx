@@ -1,7 +1,7 @@
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language'
-import { forEachDiagnostic, lintGutter, linter, lintKeymap, setDiagnostics, type Diagnostic } from '@codemirror/lint'
+import { forEachDiagnostic, linter, lintKeymap, setDiagnostics, type Diagnostic } from '@codemirror/lint'
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
 import { EditorState, Prec, type Extension, type Text } from '@codemirror/state'
 import {
@@ -191,7 +191,6 @@ export function CodeEditor({
       lineNumbers(),
       foldGutter(),
       syntaxCheck,
-      lintGutter(),
       highlightActiveLineGutter(),
       highlightActiveLine(),
       history(),

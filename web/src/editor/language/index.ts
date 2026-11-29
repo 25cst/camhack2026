@@ -86,11 +86,23 @@ function definedProcedures(state: EditorState): string[] {
   return [...names]
 }
 
+/** Constants declared in the file, except on line `skip`; the first declaration of each wins. */
+function definedConstants(state: EditorState, skip: number): Completion[] {
+  const constants = new Map<string, Completion>()
+  for (let n = 1; n <= state.doc.lines; n++) {
+    const m = def.constantDefinition.exec(state.doc.line(n).text)
+    if (m && n !== skip && !constants.has(m[1])) {
+      constants.set(m[1], { label: m[1], detail: m[2] ? `= ${m[2]}` : 'constant', type: 'constant', boost: 1 })
+    }
+  }
+  return [...constants.values()]
+}
+
 /**
  * Grammar-position-aware suggestions:
  *   after invoke         → procedure names
  *   start of a line      → statements, control flow, `reg =`, procedure definitions
- *   anywhere else        → expression values (recv, reg)
+ *   anywhere else        → expression values (recv, reg, constants)
  */
 function complete(ctx: CompletionContext): CompletionResult | null {
   const node = syntaxTree(ctx.state).resolveInner(ctx.pos, -1)
@@ -115,12 +127,11 @@ function complete(ctx: CompletionContext): CompletionResult | null {
       ...def.specialProcedures.filter((w) => !defined.has(w.label)).map((w) => toCompletion(w, 'function')),
     ]
   } else {
-    options = def.builtins.map((w) => toCompletion(w, 'variable'))
+    options = [...def.builtins.map((w) => toCompletion(w, 'variable')), ...definedConstants(ctx.state, line.number)]
   }
 
   return { from, options, validFor: /^\w*$/ }
 }
-
 
 export function languageSupport(): LanguageSupport {
   return new LanguageSupport(streamLanguage, [streamLanguage.data.of({ autocomplete: complete })])

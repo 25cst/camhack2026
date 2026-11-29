@@ -15,7 +15,7 @@ The echo server `https://<ms>.echo-server.siri.ws/<value>` answers with `<value>
 **Example 1:**
 
 ```
-Input: messages = [1,10,21,22]
+Input: node-0 = [1,10,21,22]
 Output:
 1
 2
@@ -31,7 +31,7 @@ t = 22: [10, 21, 22] -> 3   (1 is not in [2, 22])
 **Example 2:**
 
 ```
-Input: messages = [1,2,3]
+Input: node-0 = [1,2,3]
 Output:
 1
 2

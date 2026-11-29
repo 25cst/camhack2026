@@ -27,7 +27,7 @@ This is [Valid Parentheses](/problems/valid-parentheses) with a longer string. A
 **Nodes:**
 
 - Every file is a node with its own register. `node-0` to `node-4` (add the files you need) each get their own copy of the input; any other node gets nothing.
-- The Testcase tab shows each copy as its own input (`node-0 = … to node-4 = …`). The examples below show the input once, as `messages`.
+- The Testcase tab shows each copy as its own input (`node-0 = … to node-4 = …`). The examples below show the input once, as `node-0 = … = node-4`.
 - `send "node://<name>/<value>"` puts `<value>` on the queue of the node `<name>` (its file name without `.echo`).
 - Messages from other nodes always arrive after all of the input, but not always in the order they were sent.
 - Each line of output starts with the node that printed it, so print the answer from `node-0`. A single file's lines have no prefix.
@@ -35,7 +35,7 @@ This is [Valid Parentheses](/problems/valid-parentheses) with a longer string. A
 **Example 1:**
 
 ```
-Input: messages = [91,40,41,93,0]
+Input: node-0 = … = node-4 = [91,40,41,93,0]
 Output: [node-0] true
 Explanation: s = "([])"
 ```
@@ -43,7 +43,7 @@ Explanation: s = "([])"
 **Example 2:**
 
 ```
-Input: messages = [40,93,0]
+Input: node-0 = … = node-4 = [40,93,0]
 Output: [node-0] false
 Explanation: s = "(]"
 ```
@@ -51,7 +51,7 @@ Explanation: s = "(]"
 **Example 3:**
 
 ```
-Input: messages = [40,40,...,40,41,41,...,41,0]
+Input: node-0 = … = node-4 = [40,40,...,40,41,41,...,41,0]
 Output: [node-0] true
 Explanation: s is 100 '(' followed by 100 ')'.
 ```

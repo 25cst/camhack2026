@@ -10,6 +10,8 @@ export const keys = {
   solved: (slug: string) => `${PREFIX}solved:${slug}`,
   networkSettings: `${PREFIX}settings:network`,
   runSettings: `${PREFIX}settings:run`,
+  /** The playground projects the player made: { id, title }[]. */
+  projects: `${PREFIX}projects`,
 }
 
 export function load<T>(key: string, fallback: T): T {

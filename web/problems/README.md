@@ -51,18 +51,18 @@ first, then Medium, then Hard.
 
 ```json
 {
-  "params": ["messages"],
+  "params": ["node-0"],
   "cases": [
-    { "inputs": { "messages": "[1,2,3]" }, "expected": ["1", "2", "3"] }
+    { "inputs": { "node-0": "[1,2,3]" }, "expected": ["1", "2", "3"] }
   ]
 }
 ```
 
-`params` are the labelled input boxes in the Testcase tab (`messages =`).
+`params` are the labelled input boxes in the Testcase tab (`node-0 =`).
 Each is a JSON array of integers, put on a node's message queue before its
-`on_start` runs. A param named after a file (`a` for `a.echo`) goes to that
-node, and `messages` goes to the first file. Any other node starts with an
-empty queue. Multi-node problems give every node its own param, with `"[]"`
+`on_start` runs. Every param is named after the file it goes to (`a` for
+`a.echo`), so a one-file problem's input is `node-0`. Any other node starts
+with an empty queue. Multi-node problems give every node its own param, with `"[]"`
 for nodes that get nothing, so the Testcase tab shows all of them.
 
 A program's output is what it `print`s, one line per `print`, and is compared
@@ -103,8 +103,8 @@ Players' own cases have no verdict, so the check isn't run for them.
 import type { Check } from '../../src/runner/check'
 
 // Any order of the expected lines.
-const check: Check = (output, { messages }) => {
-  const [a, b] = JSON.parse(messages) as number[]
+const check: Check = (output, inputs) => {
+  const [a, b] = JSON.parse(inputs['node-0']) as number[]
   return [...output].sort().join() === [a & b, a ^ b].sort().join()
 }
 

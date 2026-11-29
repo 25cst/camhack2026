@@ -34,7 +34,11 @@ export function useTestCases({ slug, tests }: Problem): TestCases {
   const [cases, setCases] = useState<CaseInputs[]>(() => {
     const stored = load<unknown>(keys.cases(slug), null)
     // Anything missing the problem's cases is from an older format: start over.
-    return Array.isArray(stored) && stored.length >= defaults.length ? (stored as CaseInputs[]) : defaults
+    if (!Array.isArray(stored) || stored.length < defaults.length) return defaults
+    // Inputs used to be `messages`, for the first file; now they're named after it.
+    return (stored as CaseInputs[]).map(({ messages, ...c }) =>
+      messages !== undefined && tests.params[0] && !(tests.params[0] in c) ? { [tests.params[0]]: messages, ...c } : c,
+    )
   })
   const [chosen, setChosen] = useState(0)
   const selected = Math.max(0, Math.min(chosen, cases.length - 1))
