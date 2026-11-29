@@ -12,8 +12,8 @@ pub enum StatementVariant {
     If(NumberExpr, Box<Statement>, Box<Statement>),
     Store(NumberExpr),
     Send(StringExpr),
-    Print(NumberExpr),
-    Debug(NumberExpr),
+    Print(StringExpr),
+    Debug(StringExpr),
     Invoke(StringChunk),
 }
 
