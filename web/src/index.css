@@ -163,6 +163,20 @@
     font-weight: 600;
     margin: 1.5em 0 0.75em;
   }
+  /* Headings that link to themselves (Markdown linkHeadings). */
+  & [id] {
+    scroll-margin-top: 66px; /* clear the sticky site nav */
+  }
+  & .heading-link {
+    color: inherit;
+  }
+  & .heading-link:hover {
+    text-decoration: none;
+  }
+  & .heading-link:hover::after {
+    content: ' #';
+    color: var(--color-label-3);
+  }
   & h1 {
     font-size: 24px;
     line-height: 32px;

@@ -41,7 +41,7 @@ export function WorkspaceNav({ problem, running, compact, onRun, onStop }: Props
       </Link>
       <div className="mx-1 h-4 w-px bg-divider" />
       <Link
-        to="/"
+        to="/problems"
         className="flex h-8 items-center gap-2 rounded-[5px] px-2 text-label-1 hover:bg-fill-3"
       >
         <ListIcon className="size-[18px] text-label-2" />

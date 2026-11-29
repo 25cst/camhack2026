@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react'
+import type { Diagram } from '../diagram/api'
 import type { CaseResult, EngineName, RunCase, SourceDiagnostic } from './protocol'
-import { startRun, type RunHandle, type RunnerEvent } from './runner'
+import { startRun, type RunHandle, type RunnerEvent, type RunOptions } from './runner'
 
 export type Verdict =
   | 'Accepted'
@@ -25,6 +26,14 @@ export interface NetworkEntry {
   durationMs?: number
 }
 
+/** A test case's diagram, as the problem's script left it. */
+export interface CaseDiagram {
+  diagram: Diagram | null
+  /** Requests nodes sent to http://diagram/ so far. */
+  requests: number
+  error: string | null
+}
+
 export interface RunState {
   status: 'idle' | 'running' | 'done'
   runId: number
@@ -37,6 +46,8 @@ export interface RunState {
   message: string | null
   diagnostics: SourceDiagnostic[]
   requests: NetworkEntry[]
+  /** Per test case; missing until the case starts (or if there's no diagram). */
+  diagrams: Record<number, CaseDiagram>
   elapsedMs: number
 }
 
@@ -50,6 +61,7 @@ const initialState: RunState = {
   message: null,
   diagnostics: [],
   requests: [],
+  diagrams: {},
   elapsedMs: 0,
 }
 
@@ -98,6 +110,21 @@ function reducer(state: RunState, action: Action): RunState {
       results[event.case] = event.result
       return { ...state, results }
     }
+    case 'diagram':
+      return {
+        ...state,
+        diagrams: { ...state.diagrams, [event.case]: { diagram: event.diagram, requests: event.requests, error: null } },
+      }
+    case 'diagram-error': {
+      const previous = state.diagrams[event.case]
+      return {
+        ...state,
+        diagrams: {
+          ...state.diagrams,
+          [event.case]: { diagram: previous?.diagram ?? null, requests: previous?.requests ?? 0, error: event.message },
+        },
+      }
+    }
     case 'request':
       return {
         ...state,
@@ -145,16 +172,14 @@ export function useRunner(engine: EngineName) {
   const nextRunId = useRef(1)
 
   const run = useCallback(
-    (source: string, cases: RunCase[], timeLimitMs: number) => {
+    (options: Omit<RunOptions, 'engine' | 'onEvent'>) => {
       handle.current?.cancel()
       const runId = nextRunId.current++
       const started = performance.now()
-      dispatch({ type: 'start', runId, cases })
+      dispatch({ type: 'start', runId, cases: options.cases })
       handle.current = startRun({
+        ...options,
         engine,
-        source,
-        cases,
-        timeLimitMs,
         onEvent: (event) => dispatch({ type: 'event', runId, event, elapsedMs: performance.now() - started }),
       })
     },

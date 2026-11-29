@@ -1,4 +1,0 @@
-// Send every message back to the judge.
-on_message {
-
-}

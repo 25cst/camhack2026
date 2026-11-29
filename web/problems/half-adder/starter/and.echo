@@ -1,0 +1,5 @@
+// CARRY = a AND b. PRINT it, and show it on the diagram:
+// SEND "http://diagram/wire/carry/" ++ REG
+on_message {
+
+}

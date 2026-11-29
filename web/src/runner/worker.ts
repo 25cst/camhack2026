@@ -1,5 +1,9 @@
 // Runs one submission against its test cases, then gets terminated by the page.
 
+import { DIAGRAM_HOST } from '../diagram/api'
+import { diagramLoader } from '../diagram/scripts'
+import { errorMessage } from '../lib/errorMessage'
+import { createDiagramHost, type DiagramHost } from './diagramHost'
 import { loadEngine } from './engines'
 import { EngineUnavailableError } from './engines/types'
 import type { CaseStatus, RunRequest, WorkerEvent } from './protocol'
@@ -19,10 +23,14 @@ const post = (event: WorkerEvent) => scope.postMessage(event)
 
 /** Index of the test case currently running, for tagging network requests. */
 let currentCase = -1
+/** The file running, if the engine says; diagram requests are attributed to it. */
+let currentNode: string | null = null
+let diagram: DiagramHost = createDiagramHost(null, post)
 
 /**
  * Wrap the worker's global fetch so every request the program makes (SEND →
- * reqwest → fetch) is reported to the network log.
+ * reqwest → fetch) is reported to the network log, and requests to
+ * http://diagram/ are answered by the problem's diagram script.
  */
 function instrumentFetch(fake?: (request: Request) => Promise<Response>) {
   const realFetch = scope.fetch.bind(scope)
@@ -33,7 +41,9 @@ function instrumentFetch(fake?: (request: Request) => Promise<Response>) {
     post({ type: 'request', case: currentCase, id, method: request.method, url: request.url })
     const started = performance.now()
     try {
-      const response = await (fake ? fake(request) : realFetch(request))
+      let response: Response
+      if (new URL(request.url).host === DIAGRAM_HOST) response = diagram.answer(request, currentNode)
+      else response = await (fake ?? realFetch)(request)
       let body = await response.clone().text()
       if (body.length > MAX_BODY_CHARS) body = body.slice(0, MAX_BODY_CHARS) + '\n… (truncated)'
       post({ type: 'response', id, status: response.status, body, durationMs: performance.now() - started })
@@ -45,20 +55,25 @@ function instrumentFetch(fake?: (request: Request) => Promise<Response>) {
   }
 }
 
-/** Compare as JSON when both sides parse (so `[1, 2]` == `[1,2]`), else as trimmed text. */
-function sameOutput(output: string, expected: string): boolean {
-  try {
-    return JSON.stringify(JSON.parse(output)) === JSON.stringify(JSON.parse(expected))
-  } catch {
-    return output.trim().replace(/\r\n/g, '\n') === expected.trim().replace(/\r\n/g, '\n')
-  }
-}
+/** Printed output, ignoring trailing spaces on each line and blank lines at either end. */
+const normalise = (text: string) =>
+  text
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .trim()
+
+/** The program's printed output against the expected output, line by line. */
+const sameOutput = (output: string, expected: string) => normalise(output) === normalise(expected)
 
 async function run(request: RunRequest) {
   const engine = await loadEngine(request.engine)
+  const loadDiagram = diagramLoader(request.problem)
+  diagram = createDiagramHost(loadDiagram ? await loadDiagram() : null, post)
   instrumentFetch(engine.fakeFetch)
 
-  const compiled = await engine.compile(request.source)
+  const compiled = await engine.compile(request.files)
   post({ type: 'diagnostics', diagnostics: compiled.diagnostics })
   if (compiled.error !== undefined || compiled.program === null) {
     post({ type: 'compile-error', message: compiled.error ?? 'Compilation failed' })
@@ -67,19 +82,23 @@ async function run(request: RunRequest) {
 
   for (const [i, testCase] of request.cases.entries()) {
     currentCase = i
+    currentNode = null
     post({ type: 'case-start', case: i })
+    diagram.startCase(i, request.files, testCase.inputs)
     const started = performance.now()
     let status: CaseStatus
     let output: string | null = null
     let error: string | undefined
     try {
-      output = await engine.runCase(compiled.program, testCase.inputs)
+      output = await engine.runCase(compiled.program, testCase.inputs, {
+        setNode: (file) => (currentNode = file),
+      })
       if (testCase.expected === null) status = 'finished'
       else status = sameOutput(output, testCase.expected) ? 'passed' : 'failed'
     } catch (e) {
       if (e instanceof EngineUnavailableError) throw e
       status = 'error'
-      error = e instanceof Error ? e.message : String(e)
+      error = errorMessage(e)
     }
     post({
       type: 'case-end',
@@ -99,7 +118,7 @@ scope.onmessage = async ({ data }: MessageEvent<RunRequest>) => {
     post({
       type: 'fatal',
       reason: unavailable ? 'unavailable' : 'internal',
-      message: e instanceof Error ? e.message : String(e),
+      message: errorMessage(e),
     })
   }
 }

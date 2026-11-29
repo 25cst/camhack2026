@@ -10,7 +10,7 @@ type Status = 'solved' | 'attempted' | null
 
 function statusOf(p: Problem): Status {
   if (load(keys.solved(p.slug), false)) return 'solved'
-  if (load<string | null>(keys.code(p.slug), null) !== null) return 'attempted'
+  if (load<unknown>(keys.files(p.slug), null) !== null) return 'attempted'
   return null
 }
 

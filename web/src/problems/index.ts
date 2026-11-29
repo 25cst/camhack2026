@@ -1,6 +1,13 @@
 // Problems live as plain files in /problems/<slug>/ (see problems/README.md).
 // They are bundled at build time, so the site stays fully static.
 
+import type { DiagramScript } from '../diagram/api'
+import { diagramLoader } from '../diagram/scripts'
+import { splitExtension } from '../lib/fileNames'
+import type { SourceFile } from '../runner/protocol'
+
+export type { SourceFile }
+
 export type Difficulty = 'Easy' | 'Medium' | 'Hard'
 
 export interface TestCase {
@@ -22,7 +29,12 @@ export interface Problem {
   timeLimitMs: number
   description: string
   editorial: string | null
-  starter: string
+  /** Starter files, one editor tab each. Always at least one. */
+  files: SourceFile[]
+  /** Extension of every file, e.g. `.echo`. Players can't change it. */
+  extension: string
+  /** Loads problems/<slug>/diagram.{ts,js}, if the problem has one. */
+  diagram: (() => Promise<DiagramScript>) | null
   tests: ProblemTests
 }
 
@@ -37,7 +49,7 @@ const editorials = import.meta.glob<string>('/problems/*/editorial.md', {
   import: 'default',
   eager: true,
 })
-const starters = import.meta.glob<string>('/problems/*/starter.txt', {
+const starters = import.meta.glob<string>('/problems/*/starter/**/*', {
   query: '?raw',
   import: 'default',
   eager: true,
@@ -48,6 +60,16 @@ const tests = import.meta.glob<ProblemTests>('/problems/*/tests.json', {
 })
 
 const DEFAULT_TIME_LIMIT_MS = 2000
+const DEFAULT_FILE = 'node-0.echo'
+
+function starterFiles(dir: string): SourceFile[] {
+  const prefix = `${dir}/starter/`
+  const files = Object.entries(starters)
+    .filter(([path]) => path.startsWith(prefix))
+    .map(([path, content]) => ({ name: path.slice(prefix.length), content }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  return files.length > 0 ? files : [{ name: DEFAULT_FILE, content: '' }]
+}
 
 function parseFrontmatter(source: string): { data: Record<string, string>; body: string } {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(source)
@@ -76,6 +98,7 @@ function load(): Problem[] {
     const { data, body } = parseFrontmatter(source)
     const id = Number(data.id)
     const timeLimit = Number(data.timeLimit)
+    const files = starterFiles(dir)
     return {
       slug,
       id: Number.isFinite(id) && data.id ? id : index + 1,
@@ -88,7 +111,9 @@ function load(): Problem[] {
       timeLimitMs: Number.isFinite(timeLimit) && timeLimit > 0 ? timeLimit : DEFAULT_TIME_LIMIT_MS,
       description: body,
       editorial: editorials[`${dir}/editorial.md`] ?? null,
-      starter: starters[`${dir}/starter.txt`] ?? '',
+      files,
+      extension: splitExtension(files[0].name)[1] || '.echo',
+      diagram: diagramLoader(slug),
       tests: tests[`${dir}/tests.json`] ?? { params: [], cases: [] },
     }
   })

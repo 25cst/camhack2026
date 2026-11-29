@@ -1,3 +1,5 @@
+import type { Diagram } from '../diagram/api'
+
 // Message protocol between the page and the runner worker.
 //
 // One worker is spawned per run and terminated afterwards, so every run gets
@@ -5,6 +7,13 @@
 
 /** Which engine the worker should use. `wasm` is the real runtime. */
 export type EngineName = 'wasm' | 'mock'
+
+/** One editor tab. The program is made of all of them. */
+export interface SourceFile {
+  /** Path relative to the problem's starter/ folder, e.g. `main.txt`. */
+  name: string
+  content: string
+}
 
 export interface RunCase {
   inputs: Record<string, string>
@@ -16,12 +25,16 @@ export interface RunCase {
 export interface RunRequest {
   type: 'run'
   engine: EngineName
-  source: string
+  /** Problem slug, for loading its diagram script. */
+  problem: string
+  files: SourceFile[]
   cases: RunCase[]
 }
 
 /** A problem in the source. Lines and columns are 1-based. */
 export interface SourceDiagnostic {
+  /** Name of the SourceFile it belongs to. */
+  file: string
   severity: 'error' | 'warning' | 'info'
   message: string
   line: number
@@ -48,6 +61,13 @@ export type WorkerEvent =
   | { type: 'compile-error'; message: string }
   | { type: 'case-start'; case: number }
   | { type: 'case-end'; case: number; result: CaseResult }
+  /**
+   * The diagram as the problem's script left it: after laying out the case,
+   * and after each request a node sent to http://diagram/.
+   */
+  | { type: 'diagram'; case: number; diagram: Diagram; requests: number }
+  /** The diagram script threw; requests to it fail from here on in this case. */
+  | { type: 'diagram-error'; case: number; message: string }
   | { type: 'request'; case: number; id: number; method: string; url: string }
   | {
       type: 'response'

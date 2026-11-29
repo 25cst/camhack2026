@@ -1,0 +1,5 @@
+// SUM = a XOR b. PRINT it, and show it on the diagram:
+// SEND "http://diagram/wire/sum/" ++ REG
+on_message {
+
+}

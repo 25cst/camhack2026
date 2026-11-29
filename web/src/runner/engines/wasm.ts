@@ -10,19 +10,25 @@ import { EngineUnavailableError, type Engine } from './types'
 //   const ready = init()
 //
 //   export const wasmEngine: Engine = {
-//     async compile(source) {
+//     async compile(files) {
 //       await ready
 //       try {
-//         return { program: source, diagnostics: [] }   // or a parsed handle
+//         // Parse each file and merge their procedures into one program;
+//         // tag diagnostics with the file they came from.
+//         return { program: files, diagnostics: [] }   // or a parsed handle
 //       } catch (e) {
 //         return { program: null, diagnostics: toDiagnostics(e), error: String(e) }
 //       }
 //     },
-//     async runCase(source, inputs) {
-//       const rt = new Runtime(source as string)
+//     async runCase(program, inputs, { setNode }) {
+//       // SEND "http://diagram/..." is answered by the problem's diagram
+//       // script inside worker.ts, so it needs nothing here. Call
+//       // setNode(file) if the runtime knows which file is running, so the
+//       // script can tell who sent a request.
+//       const rt = new Runtime(program)
 //       for (const m of JSON.parse(inputs.messages)) await rt.send(m)
 //       await rt.execute()
-//       return collectOutput()   // however the judge ends up reading output
+//       return printedLines.join('\n')   // everything PRINT wrote, in order
 //     },
 //   }
 //

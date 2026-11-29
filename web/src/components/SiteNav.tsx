@@ -1,6 +1,25 @@
+import type { ReactNode } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { SITE_NAME } from '../config'
 import { Logo } from './icons'
+
+function NavTab({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <NavLink
+      to={to}
+      end
+      className={({ isActive }) =>
+        `relative flex h-full items-center text-[15px] ${
+          isActive
+            ? 'text-label-1 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-t after:bg-label-1'
+            : 'text-label-2 hover:text-label-1'
+        }`
+      }
+    >
+      {children}
+    </NavLink>
+  )
+}
 
 export function SiteNav() {
   return (
@@ -10,19 +29,8 @@ export function SiteNav() {
           <Logo className="size-[22px]" />
           <span className="text-lg font-medium tracking-tight text-label-1">{SITE_NAME}</span>
         </Link>
-        <NavLink
-          to="/"
-          end
-          className={({ isActive }) =>
-            `relative flex h-full items-center text-[15px] ${
-              isActive
-                ? 'text-label-1 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-t after:bg-label-1'
-                : 'text-label-2 hover:text-label-1'
-            }`
-          }
-        >
-          Problems
-        </NavLink>
+        <NavTab to="/">Learn</NavTab>
+        <NavTab to="/problems">Problems</NavTab>
       </nav>
     </header>
   )

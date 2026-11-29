@@ -6,7 +6,7 @@ tags: Messages, Register, Prefix Sum
 timeLimit: 2000
 ---
 
-Your program will receive a stream of integer messages. After each message, `SEND` the **sum of all messages received so far**.
+Your program will receive a stream of integer messages. After each message, `PRINT` the **sum of all messages received so far**.
 
 Your program has a single register `REG`, which starts at `0`.
 
@@ -14,7 +14,11 @@ Your program has a single register `REG`, which starts at `0`.
 
 ```
 Input: messages = [1,2,3,4]
-Output: [1,3,6,10]
+Output:
+1
+3
+6
+10
 Explanation: The running sums are 1, 1+2, 1+2+3 and 1+2+3+4.
 ```
 
@@ -22,7 +26,10 @@ Explanation: The running sums are 1, 1+2, 1+2+3 and 1+2+3+4.
 
 ```
 Input: messages = [5,-5,5]
-Output: [5,0,5]
+Output:
+5
+0
+5
 ```
 
 **Constraints:**

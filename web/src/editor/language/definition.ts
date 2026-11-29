@@ -42,9 +42,14 @@ export const language: LanguageDefinition = {
   statements: [
     { label: 'STORE', detail: 'statement', info: 'STORE <number>\n\nWrite a value to the register.' },
     {
+      label: 'PRINT',
+      detail: 'statement',
+      info: 'PRINT <string>\n\nWrite a line of output. Your output is every line printed, in order.',
+    },
+    {
       label: 'SEND',
       detail: 'statement',
-      info: 'SEND <string>\n\nHTTP GET the URL. The response body is parsed as a number.',
+      info: 'SEND <string>\n\nHTTP GET the URL. The response body comes back as a message; replies can arrive in any order.',
     },
     { label: 'INVOKE', detail: 'statement', info: 'INVOKE <procedure>\n\nRun another procedure.' },
   ],

@@ -1,4 +1,4 @@
-import type { SourceDiagnostic } from '../protocol'
+import type { SourceDiagnostic, SourceFile } from '../protocol'
 
 export interface CompileResult {
   /** Engine-specific handle passed back to runCase; null if compilation failed. */
@@ -8,14 +8,23 @@ export interface CompileResult {
   error?: string
 }
 
+export interface RunContext {
+  /**
+   * Which file is running, if the engine knows. Requests to the diagram
+   * (any fetch to http://diagram/...) are attributed to it.
+   */
+  setNode(file: string | null): void
+}
+
 /**
  * Runs inside the worker. Everything an engine does is allowed to block or
  * hang: the page enforces time limits by terminating the worker.
  */
 export interface Engine {
-  compile(source: string): Promise<CompileResult>
+  /** The program is every file together; diagnostics name the file they're in. */
+  compile(files: SourceFile[]): Promise<CompileResult>
   /** Run one test case and return its output. Throw to report a runtime error. */
-  runCase(program: unknown, inputs: Record<string, string>): Promise<string>
+  runCase(program: unknown, inputs: Record<string, string>, context: RunContext): Promise<string>
   /**
    * Answer the program's HTTP requests locally instead of hitting the network.
    * Requests still show up in the network log.

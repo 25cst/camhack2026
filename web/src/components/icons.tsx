@@ -34,6 +34,12 @@ export const EditorialIcon = (p: IconProps) => (
   </Icon>
 )
 
+export const DiagramIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 8h4M3 16h4M7 5h4a7 7 0 0 1 0 14H7zM18 12h3" />
+  </Icon>
+)
+
 export const CodeIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" />
@@ -44,12 +50,6 @@ export const TestcaseIcon = (p: IconProps) => (
   <Icon {...p}>
     <rect x="3" y="3" width="18" height="18" rx="3" />
     <path d="m8 12 3 3 5-6" />
-  </Icon>
-)
-
-export const TerminalIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="m4 7 5 5-5 5M12 19h8" />
   </Icon>
 )
 
@@ -93,12 +93,6 @@ export const ChevronRight = (p: IconProps) => (
 export const ChevronDoubleRight = (p: IconProps) => (
   <Icon {...p}>
     <path d="m6 17 5-5-5-5M13 17l5-5-5-5" />
-  </Icon>
-)
-
-export const ChevronDown = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="m6 9 6 6 6-6" />
   </Icon>
 )
 
@@ -151,12 +145,6 @@ export const AttemptedIcon = (p: IconProps) => (
 export const SolvedCountIcon = (p: IconProps) => (
   <Icon {...p}>
     <circle cx="12" cy="12" r="9" />
-  </Icon>
-)
-
-export const ShuffleIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
   </Icon>
 )
 
