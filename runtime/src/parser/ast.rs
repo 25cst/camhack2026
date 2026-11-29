@@ -151,7 +151,7 @@ impl AstGen {
     // Expression operator precedence, most to least binding:
     // 1. grouping () {}
     // 2. + - ~ ! (unary)
-    // 3. * / %
+    // 3. * / % << >> >>>
     // 4. + -
     // 5. & (bitwise)
     // 6. ^ (bitwise)
@@ -228,11 +228,14 @@ impl AstGen {
     fn parse_expr_term(&self, i: usize) -> Result<(usize, NumberExpr), Error> {
         let (mut i, mut expr) = self.parse_maybe_unary_chain(i)?;
         // Omega Crazy Rust syntax omg what?!
-        while let Some((i2, _t, td @ (Times | Divide | Modulo))) = self.maybe_consume(i) {
+        while let Some((i2, _t, td @ (Times | Divide | Modulo | ShiftLeft | ShiftRight | SignedShiftRight))) = self.maybe_consume(i) {
             i = i2;
             let (i2, expr_inner) = self.parse_maybe_unary_chain(i)?;
             i = i2;
             expr = match td {
+                ShiftLeft => NumberExpr::ShiftLeft(Box::new(expr), Box::new(expr_inner)),
+                ShiftRight => NumberExpr::ShiftRight(Box::new(expr), Box::new(expr_inner)),
+                SignedShiftRight => NumberExpr::SignedShiftRight(Box::new(expr), Box::new(expr_inner)),
                 Times => NumberExpr::Mul(Box::new(expr), Box::new(expr_inner)),
                 Divide => NumberExpr::Div(Box::new(expr), Box::new(expr_inner)),
                 Modulo => NumberExpr::Mod(Box::new(expr), Box::new(expr_inner)),

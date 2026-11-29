@@ -29,6 +29,9 @@ pub enum TokenData {
     Bitand,
     Bitxor,
     Bitor,
+    ShiftLeft,
+    ShiftRight,
+    SignedShiftRight,
     Bitnot,
     Not,
     Concat_,
@@ -68,6 +71,9 @@ impl From<lex_impl::TokenData> for Option<TokenData> {
             ITokenData::Bitand => Some(TokenData::Bitand),
             ITokenData::Bitxor => Some(TokenData::Bitxor),
             ITokenData::Bitor => Some(TokenData::Bitor),
+            ITokenData::ShiftLeft => Some(TokenData::ShiftLeft),
+            ITokenData::ShiftRight => Some(TokenData::ShiftRight),
+            ITokenData::SignedShiftRight => Some(TokenData::SignedShiftRight),
             ITokenData::Bitnot => Some(TokenData::Bitnot),
             ITokenData::Not => Some(TokenData::Not),
             ITokenData::Concat_ => Some(TokenData::Concat_),
@@ -134,6 +140,9 @@ mod lex_impl {
         Bitand,
         Bitxor,
         Bitor,
+        ShiftLeft,
+        ShiftRight,
+        SignedShiftRight,
         Bitnot,
         Not,
         Concat_,
@@ -186,7 +195,9 @@ mod lex_impl {
                 // TODO: bug inf-loop detection
                 let c = self[i];
                 // TODO: proper automatic maximal munch for operators?
-                if let Some(i_new) = self.t_double_char_token(i) {
+                if let Some(i_new) = self.t_triple_char_token(i) {
+                    i = i_new;
+                } else if let Some(i_new) = self.t_double_char_token(i) {
                     i = i_new;
                 } else if let Some(i_new) = self.t_single_char_token(i) {
                     i = i_new;
@@ -209,6 +220,19 @@ mod lex_impl {
         }
 
         // ! NOTE: Horrendously ugly duplication. REFACTOR: general maximal munch
+        pub fn t_triple_char_token(&mut self, i: usize) -> Option<usize> {
+            let tc_map = HashMap::from(
+                [
+                    (">>>", TokenData::SignedShiftRight),
+                ]
+                .map(|(a, b)| (a.chars().collect::<Box<[char]>>(), b)),
+            );
+            tc_map
+                .get([self[i], self[i + 1], self[i + 2]].as_slice())
+                .cloned()
+                .map(|v| self.add_token(v.with(Region::new(i, i + 3))))
+        }
+
         pub fn t_double_char_token(&mut self, i: usize) -> Option<usize> {
             let tc_map = HashMap::from(
                 [
@@ -216,6 +240,8 @@ mod lex_impl {
                     ("!=", TokenData::Neq),
                     (">=", TokenData::Ge),
                     ("<=", TokenData::Le),
+                    ("<<", TokenData::ShiftLeft),
+                    (">>", TokenData::ShiftRight),
                     ("..", TokenData::Concat_),
                 ]
                 .map(|(a, b)| (a.chars().collect::<Box<[char]>>(), b)),
