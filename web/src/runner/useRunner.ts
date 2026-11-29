@@ -77,7 +77,8 @@ export interface RunState {
   /** Each test case as it was when it last ran; null if it hasn't. */
   cases: (RunCase | null)[]
   results: (CaseResult | null)[]
-  runningCase: number | null
+  /** The cases running right now; several when they run in parallel. */
+  runningCases: number[]
   verdict: Verdict | null
   /** Compile error, crash or other run-level message. */
   message: string | null
@@ -100,7 +101,7 @@ const initialState: RunState = {
   targets: [],
   cases: [],
   results: [],
-  runningCase: null,
+  runningCases: [],
   verdict: null,
   message: null,
   diagnostics: [],
@@ -150,7 +151,7 @@ function reducer(state: RunState, action: Action): RunState {
     ...state,
     ...extra,
     status: 'done',
-    runningCase: null,
+    runningCases: [],
     paused: null,
     verdict,
     message,
@@ -161,11 +162,17 @@ function reducer(state: RunState, action: Action): RunState {
     case 'diagnostics':
       return { ...state, diagnostics: event.diagnostics }
     case 'case-start':
-      return { ...state, runningCase: event.case }
+      return { ...state, runningCases: [...state.runningCases, event.case] }
     case 'case-end': {
       const results = state.results.slice()
       results[event.case] = event.result
-      return { ...state, results, paused: null }
+      return {
+        ...state,
+        results,
+        runningCases: state.runningCases.filter((c) => c !== event.case),
+        // Another case running alongside may be the one paused.
+        paused: state.paused?.case === event.case ? null : state.paused,
+      }
     }
     case 'output': {
       const line = { stream: event.stream, text: event.text }

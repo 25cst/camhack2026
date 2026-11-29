@@ -9,6 +9,7 @@ export const keys = {
   cases: (slug: string) => `${PREFIX}cases:${slug}`,
   solved: (slug: string) => `${PREFIX}solved:${slug}`,
   networkSettings: `${PREFIX}settings:network`,
+  runSettings: `${PREFIX}settings:run`,
 }
 
 export function load<T>(key: string, fallback: T): T {

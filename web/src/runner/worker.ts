@@ -166,7 +166,8 @@ async function run(request: RunRequest) {
     return
   }
 
-  for (const [i, testCase] of request.cases.entries()) {
+  for (let i = await nextCase(); i !== null; i = await nextCase()) {
+    const testCase = request.cases[i]
     currentCase = i
     currentNode = null
     post({ type: 'case-start', case: i })
@@ -207,8 +208,24 @@ async function run(request: RunRequest) {
   post({ type: 'done' })
 }
 
+/** Cases the page said to run next, not taken yet; and whoever waits for one. */
+const nextCases: (number | null)[] = []
+let wantCase: ((i: number | null) => void) | null = null
+
+const nextCase = () =>
+  new Promise<number | null>((resolve) => {
+    if (nextCases.length) resolve(nextCases.shift()!)
+    else wantCase = resolve
+  })
+
 function control(message: Exclude<PageMessage, RunRequest>) {
   switch (message.type) {
+    case 'next':
+      if (wantCase) {
+        wantCase(message.case)
+        wantCase = null
+      } else nextCases.push(message.case)
+      break
     case 'debug': {
       const shown = shownPause()
       const controls = shown && debuggees.get(shown[0])

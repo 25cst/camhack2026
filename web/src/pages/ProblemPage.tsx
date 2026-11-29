@@ -15,6 +15,7 @@ import { keys, save } from '../lib/storage'
 import { useIsMobile } from '../lib/useMediaQuery'
 import { getProblem, type Problem } from '../problems'
 import { loadNetworkSettings } from '../runner/network'
+import { loadRunSettings } from '../runner/runSettings'
 import type { Breakpoints } from '../runner/protocol'
 import { engineFromUrl } from '../runner/runner'
 import { useRunner } from '../runner/useRunner'
@@ -96,7 +97,7 @@ function Workspace({ problem }: { problem: Problem }) {
   }
 
   // -------------------------------------------------------------- running
-  /** Runs the given cases one after another, or all of them. */
+  /** Runs the given cases, or all of them, as many at once as the settings say. */
   const runCases = (targets?: number[]) => {
     if (run.status === 'running') return
     const cases = testCases.cases.map((inputs) => ({ inputs, expected: testCases.expectedFor(inputs) }))
@@ -107,6 +108,7 @@ function Workspace({ problem }: { problem: Problem }) {
       targets,
       timeLimitMs: problem.timeLimitMs,
       network: loadNetworkSettings(),
+      parallel: loadRunSettings().parallelCases,
       breakpoints: breakpoints.current,
       // Show where it stopped: its case in the console, its file in the editor.
       onPaused: (at) => {

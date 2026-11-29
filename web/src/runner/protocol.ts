@@ -1,7 +1,9 @@
 // Message protocol between the page and the runner worker.
 //
-// One worker is spawned per run and terminated afterwards, so every run gets
-// a clean runtime and a hung program can always be killed (see runner.ts).
+// A run spawns one worker per test case it runs at once, and terminates them
+// afterwards, so every run gets a clean runtime and a hung program can always
+// be killed (see runner.ts). Each worker is given every case, then told which
+// one to run next as it finishes the last.
 
 import type { Diagram } from '../diagram/api'
 import type { NetworkSettings } from './network'
@@ -42,6 +44,8 @@ export type DebugCommand = 'continue' | 'step'
 
 /** page → worker, during a run. */
 export type ControlMessage =
+  /** Run `cases[case]` next, after any before it; null: no more, finish with `done`. */
+  | { type: 'next'; case: number | null }
   | { type: 'debug'; command: DebugCommand }
   /** The breakpoints changed; they apply from the next statement. */
   | { type: 'breakpoints'; breakpoints: Breakpoints }

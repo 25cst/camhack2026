@@ -6,6 +6,14 @@ import {
   saveNetworkSettings,
   type NetworkSettings,
 } from '../runner/network'
+import {
+  clampParallelCases,
+  defaultRunSettings,
+  loadRunSettings,
+  MAX_PARALLEL_CASES,
+  saveRunSettings,
+  type RunSettings,
+} from '../runner/runSettings'
 
 const modes: { id: NetworkSettings['mode']; label: string; description: ReactNode }[] = [
   {
@@ -38,6 +46,13 @@ export function SettingsPage() {
     saveNetworkSettings(next)
   }
   const update = (patch: Partial<NetworkSettings>) => apply({ ...settings, ...patch })
+
+  const [run, setRun] = useState(loadRunSettings)
+  const applyRun = (next: RunSettings) => {
+    setRun(next)
+    saveRunSettings(next)
+  }
+  const updateRun = (patch: Partial<RunSettings>) => applyRun({ ...run, ...patch })
 
   return (
     <div className="min-h-full bg-layer-1">
@@ -97,6 +112,39 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={() => apply(defaultNetworkSettings)}
+            className="mt-5 h-8 rounded-[5px] bg-fill-2 px-3 text-sm text-label-2 hover:bg-fill-3 hover:text-label-1"
+          >
+            Reset to defaults
+          </button>
+        </section>
+
+        <section className="mt-4 rounded-lg bg-layer-2 p-4 sm:p-5">
+          <h2 className="text-base font-medium">Running</h2>
+          <p className="mt-1 mb-4 text-sm text-label-2">How test cases are run. Applies to the next run.</p>
+
+          <label className="block">
+            <span className="block text-sm font-medium text-label-1">Parallel test cases</span>
+            <span className="block text-sm text-label-2">
+              How many test cases run at the same time, each in its own worker. Use 1 to run them one after
+              another, which keeps breakpoints from pausing several cases at once.
+            </span>
+            <span className="mt-2 flex items-center gap-2">
+              <input
+                type="number"
+                min={1}
+                max={MAX_PARALLEL_CASES}
+                step={1}
+                value={run.parallelCases}
+                onChange={(e) => updateRun({ parallelCases: clampParallelCases(Number(e.target.value)) })}
+                className="h-8 w-28 rounded-[5px] bg-fill-3 px-3 text-sm text-label-1 outline-none focus:bg-fill-4 max-sm:text-base"
+              />
+              <span className="text-sm text-label-2">at once</span>
+            </span>
+          </label>
+
+          <button
+            type="button"
+            onClick={() => applyRun(defaultRunSettings)}
             className="mt-5 h-8 rounded-[5px] bg-fill-2 px-3 text-sm text-label-2 hover:bg-fill-3 hover:text-label-1"
           >
             Reset to defaults

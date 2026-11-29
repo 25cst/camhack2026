@@ -29,7 +29,7 @@ export function caseRun(run: RunState, index: number, inputs: CaseInputs | undef
   const ran = run.cases[index]
   if (run.status === 'idle' || !ran || !inputs || !sameInputs(ran.inputs, inputs)) return null
   const result = run.results[index] ?? null
-  const running = run.runningCase === index
+  const running = run.runningCases.includes(index)
   const queued = run.status === 'running' && run.targets.includes(index) && !running && !result
   const paused = run.paused?.case === index ? run.paused : null
   return { result, running, queued, paused, log: run.logs[index] ?? [] }
