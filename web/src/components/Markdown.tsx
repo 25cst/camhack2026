@@ -81,19 +81,23 @@ interface Props {
   linkHeadings?: boolean
 }
 
+// Built once: a fresh override function each render is a new component type to
+// React, which remounts everything under it (mermaid diagrams flash "Loading").
+const baseComponents: Components = {
+  a: ({ node: _node, ...props }) => <MarkdownLink {...props} />,
+  pre: ({ node, ...props }) => {
+    const source = mermaidSource(node as TreeNode | undefined)
+    return source === null ? <pre {...props} /> : <MermaidDiagram source={source.trimEnd()} />
+  },
+}
+
+const headingComponents: Components = { ...baseComponents }
+for (const tag of headingTags) {
+  headingComponents[tag] = ({ node: _node, ...props }) => <LinkedHeading tag={tag} {...props} />
+}
+
 export function Markdown({ children, linkHeadings = false }: Props) {
-  const components: Components = {
-    a: ({ node: _node, ...props }) => <MarkdownLink {...props} />,
-    pre: ({ node, ...props }) => {
-      const source = mermaidSource(node as TreeNode | undefined)
-      return source === null ? <pre {...props} /> : <MermaidDiagram source={source.trimEnd()} />
-    },
-  }
-  if (linkHeadings) {
-    for (const tag of headingTags) {
-      components[tag] = ({ node: _node, ...props }) => <LinkedHeading tag={tag} {...props} />
-    }
-  }
+  const components = linkHeadings ? headingComponents : baseComponents
 
   return (
     <div className="md">
